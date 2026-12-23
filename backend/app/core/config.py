@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Trackarr"
-    app_version: str = "1.0.0"
+    app_version: str = "1.0.1"
     environment: str = "production"
 
     host: str = "0.0.0.0"
@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     database_url: str = ""
 
     # MusicBrainz requires a descriptive User-Agent and rate-limits to ~1 req/s.
-    musicbrainz_user_agent: str = "Trackarr/1.0.0 (https://github.com/Daeshan-B/trackarr)"
+    musicbrainz_user_agent: str = "Trackarr/1.0.1 (https://github.com/Daeshan-B/trackarr)"
     musicbrainz_min_interval: float = 1.0
     musicbrainz_timeout: float = 30.0
 
