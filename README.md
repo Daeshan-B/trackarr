@@ -43,12 +43,12 @@ Picking a single song out of an album works with qBittorrent.
 ## Install
 
 ```bash
-git clone https://github.com/Daeshan-B/trackarr.git
-cd trackarr
+mkdir trackarr && cd trackarr
+curl -O https://raw.githubusercontent.com/Daeshan-B/trackarr/main/docker-compose.yml
 docker compose up -d
 ```
 
-Then open **http://localhost:8686**. The first start takes a few minutes.
+Then open **http://localhost:8686**.
 
 Sign in with:
 
@@ -131,8 +131,8 @@ Still stuck? [Open an issue](https://github.com/Daeshan-B/trackarr/issues). Want
 ## Update
 
 ```bash
-git pull
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
 
 Your settings and music are kept.
