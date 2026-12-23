@@ -1,3 +1,5 @@
+"""Raw database access for admins."""
+
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -48,9 +50,7 @@ def list_rows(
 
 
 @router.put("/{table}/{row_id}")
-def update_row(
-    table: str, row_id: int, payload: RowUpdate, db: Session = Depends(get_db)
-) -> dict:
+def update_row(table: str, row_id: int, payload: RowUpdate, db: Session = Depends(get_db)) -> dict:
     try:
         return service.update_row(db, _entry(db, table, row_id), payload.values)
     except service.DatabaseEditError as exc:

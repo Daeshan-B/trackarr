@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { api, type User } from "../api";
+import { errorMessage } from "../messages";
+import DisplayNameField from "./DisplayNameField";
 import { Alert } from "./ui";
 
-/** Lets users choose their own name and password. */
+/** Lets people choose their own login. The first time, it also asks their name. */
 export default function LoginForm({
   user,
   onSaved,
@@ -11,6 +13,7 @@ export default function LoginForm({
   onSaved: (user: User) => void;
 }) {
   const [current, setCurrent] = useState("");
+  const [displayName, setDisplayName] = useState(user.display_name ?? "");
   const [username, setUsername] = useState(user.username);
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -26,13 +29,18 @@ export default function LoginForm({
     setSaving(true);
     setError(null);
     try {
-      const saved = await api.changeLogin(current, username, password);
+      const saved = await api.changeLogin({
+        current_password: current,
+        username,
+        password,
+        display_name: user.must_change ? displayName : undefined,
+      });
       setCurrent("");
       setPassword("");
       setRepeat("");
       onSaved(saved);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -41,6 +49,7 @@ export default function LoginForm({
   return (
     <form className="login-form" onSubmit={submit}>
       {error && <Alert kind="error">{error}</Alert>}
+      {user.must_change && <DisplayNameField value={displayName} onChange={setDisplayName} />}
       <label className="field">
         <span className="field-label">Username</span>
         <input
@@ -52,6 +61,7 @@ export default function LoginForm({
           value={username}
           onChange={(event) => setUsername(event.target.value)}
         />
+        <span className="field-hint">You sign in with this.</span>
       </label>
       <label className="field">
         <span className="field-label">Current password</span>

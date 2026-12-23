@@ -1,3 +1,5 @@
+"""Song search on MusicBrainz."""
+
 from fastapi import APIRouter, HTTPException, Query
 
 from app.schemas.musicbrainz import (

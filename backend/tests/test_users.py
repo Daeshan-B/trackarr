@@ -38,6 +38,7 @@ def _login(client, username, password):
 def _setup_admin(client) -> None:
     assert _login(client, "admin", "trackarr").status_code == 200
     body = {"current_password": "trackarr", "username": "boss", "password": "my-new-pass"}
+    body["display_name"] = "Boss"
     assert client.put(ME, json=body).status_code == 200
 
 
@@ -53,6 +54,7 @@ def _as_user(username="kid") -> TestClient:
     other = TestClient(app)
     assert _login(other, username, "temporary1").status_code == 200
     body = {"current_password": "temporary1", "username": username, "password": "their-own-1"}
+    body["display_name"] = "Kid"
     assert other.put(ME, json=body).status_code == 200
     return other
 
@@ -84,8 +86,9 @@ def test_first_sign_in_must_choose_a_login(client) -> None:
     assert "httponly" in cookie and "samesite=strict" in cookie
     assert client.get("/api/v1/tracks").status_code == 403
 
-    def change(current, password, username="boss"):
+    def change(current, password, username="boss", name="Daeshan"):
         body = {"current_password": current, "username": username, "password": password}
+        body["display_name"] = name
         return client.put(ME, json=body).status_code
 
     assert change("wrong", "my-new-pass") == 422
@@ -93,6 +96,8 @@ def test_first_sign_in_must_choose_a_login(client) -> None:
     assert change("trackarr", "short") == 422
     assert change("trackarr", "trackarr") == 422
     assert change("trackarr", "my-new-pass", username="  ") == 422
+    assert change("trackarr", "my-new-pass", name="  ") == 422
+    assert change("trackarr", "my-new-pass", name=None) == 422
     assert client.get("/api/v1/tracks").status_code == 403
 
     assert change("trackarr", "my-new-pass") == 200
@@ -242,3 +247,24 @@ def test_reset_admin(client) -> None:
     assert users.reset_admin(SessionLocal()) == "boss"
     assert client.get(ME).status_code == 401
     assert _login(client, "boss", "trackarr").json()["must_change"] is True
+
+
+def test_display_name(client) -> None:
+    _setup_admin(client)
+    assert client.get(ME).json()["display_name"] == "Boss"
+    profile = f"{ME}/profile"
+    assert client.put(profile, json={"display_name": "  Mary   Ann "}).status_code == 200
+    me = client.get(ME).json()
+    assert (me["username"], me["display_name"]) == ("boss", "Mary Ann")
+    assert client.put(profile, json={"display_name": " "}).status_code == 422
+    assert client.put(profile, json={"display_name": "x" * 65}).status_code == 422
+
+    # Changing the login leaves the name alone, and it is not a way to sign in.
+    body = {"current_password": "my-new-pass", "username": "chief"}
+    assert client.put(ME, json=body).json()["display_name"] == "Mary Ann"
+    assert _login(TestClient(app), "Mary Ann", "my-new-pass").status_code == 401
+
+    kid = _new_user(client, display_name="Sam")
+    assert kid["display_name"] == "Sam"
+    body = {"username": "kid", "display_name": "Alex", "is_admin": False, "permissions": []}
+    assert client.put(f"{USERS}/{kid['id']}", json=body).json()["display_name"] == "Alex"

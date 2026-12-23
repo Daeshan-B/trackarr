@@ -1,4 +1,7 @@
+"""When each background job runs. What they do is in ``jobs.py``."""
+
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -34,6 +37,13 @@ def apply_intervals(settings: Settings) -> None:
             job.reschedule(trigger)
 
 
+def _add_job(func: Callable[[], None], job_id: str, trigger: IntervalTrigger, **options) -> None:
+    """Schedule a job. A slow run is never joined by a second one."""
+    scheduler.add_job(
+        func, trigger, id=job_id, replace_existing=True, max_instances=1, coalesce=True, **options
+    )
+
+
 def start_scheduler() -> None:
     if scheduler.running:
         return
@@ -44,63 +54,18 @@ def start_scheduler() -> None:
         SessionLocal.remove()
     triggers = _interval_triggers(settings)
 
-    scheduler.add_job(
-        jobs.sync_rss,
-        triggers["rss_sync"],
-        id="rss_sync",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-    scheduler.add_job(
-        jobs.search_wanted,
-        # Each run only searches the tracks that are due.
-        IntervalTrigger(hours=1),
-        id="wanted_search",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-    scheduler.add_job(
-        jobs.scan_imports,
-        triggers["import_scan"],
-        id="import_scan",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-    scheduler.add_job(
-        jobs.select_tracks,
-        IntervalTrigger(seconds=10),
-        id="select_tracks",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-    scheduler.add_job(
-        jobs.check_stalled,
-        IntervalTrigger(minutes=stalled.CHECK_MINUTES),
-        id="check_stalled",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-    scheduler.add_job(
-        jobs.refresh_metadata,
-        IntervalTrigger(hours=24),
-        id="refresh_metadata",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-    scheduler.add_job(
+    _add_job(jobs.sync_rss, "rss_sync", triggers["rss_sync"])
+    # Each run only searches the tracks that are due.
+    _add_job(jobs.search_wanted, "wanted_search", IntervalTrigger(hours=1))
+    _add_job(jobs.scan_imports, "import_scan", triggers["import_scan"])
+    _add_job(jobs.select_tracks, "select_tracks", IntervalTrigger(seconds=10))
+    _add_job(jobs.check_stalled, "check_stalled", IntervalTrigger(minutes=stalled.CHECK_MINUTES))
+    _add_job(jobs.refresh_metadata, "refresh_metadata", IntervalTrigger(hours=24))
+    _add_job(
         jobs.prowlarr_sync,
+        "prowlarr_sync",
         IntervalTrigger(minutes=settings.prowlarr_sync_interval_minutes),
-        id="prowlarr_sync",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-        # Run once on startup so the mirror is populated without waiting an hour.
+        # Also on startup, so indexers are there without waiting an hour.
         next_run_time=datetime.now(UTC),
     )
     scheduler.start()

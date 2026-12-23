@@ -1,3 +1,5 @@
+"""Puts all routes together and decides who may use them."""
+
 from fastapi import APIRouter, Depends
 
 from app.api import (

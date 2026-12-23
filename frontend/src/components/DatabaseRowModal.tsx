@@ -1,6 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { api, type DatabaseColumn, type DatabaseRow, type DatabaseValue } from "../api";
+import { errorMessage } from "../messages";
 import { Alert } from "./ui";
+import { useModal } from "../useModal";
 
 /** Form text for a value; an empty box means "no value" for nullable columns. */
 function toText(value: DatabaseValue): string {
@@ -13,6 +15,7 @@ function fromText(column: DatabaseColumn, text: string): DatabaseValue {
   return column.kind === "boolean" ? text === "true" : text;
 }
 
+/** Edits one database row. */
 export default function DatabaseRowModal({
   table,
   columns,
@@ -32,18 +35,7 @@ export default function DatabaseRowModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previous;
-    };
-  }, [onClose]);
+  useModal(onClose);
 
   // Only send what changed, so background updates to other columns survive.
   const changed = columns.filter(
@@ -64,7 +56,7 @@ export default function DatabaseRowModal({
       );
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
       setSaving(false);
     }
   }

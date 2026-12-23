@@ -1,3 +1,5 @@
+"""SABnzbd, through its JSON API. Usenet jobs are always downloaded whole."""
+
 import httpx
 
 from app.db.models import DownloadClient
@@ -108,12 +110,7 @@ class SabnzbdClient(DownloadClientBase):
                 continue
             if category and slot.get("category") != category:
                 continue
-            path = (
-                slot.get("storage")
-                or slot.get("download_path")
-                or slot.get("path")
-                or ""
-            )
+            path = slot.get("storage") or slot.get("download_path") or slot.get("path") or ""
             items.append(
                 DownloadItem(
                     id=slot.get("nzo_id") or "",

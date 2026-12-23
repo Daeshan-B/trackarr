@@ -1,7 +1,7 @@
 """Heuristics for inferring release language and type from a torrent title.
 
-Indexer results don't carry language or release-type metadata, so these mirror
-the frontend filters (``frontend/src/filters.ts``) for automatic grabbing.
+Indexers do not say what language or type a release is, so automatic grabbing
+has to read it from the title.
 """
 
 import re

@@ -22,6 +22,7 @@ class TorznabError(Exception):
 
 
 def _localname(tag: str) -> str:
+    """Drop the XML namespace: ``{http://…}attr`` becomes ``attr``."""
     return tag.rsplit("}", 1)[-1]
 
 
@@ -153,7 +154,7 @@ class TorznabClient:
             query.setdefault("apikey", self.api_key)
         try:
             response = self._client.get(self.base_url, params=query)
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
             raise TorznabError(f"Indexer request failed: {exc}") from exc
         if response.status_code != 200:
             raise TorznabError(
@@ -208,34 +209,24 @@ class TorznabClient:
         query: str,
         categories: list[int] | None = None,
         limit: int = 100,
-        *,
-        search_type: str = "search",
-        extra: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
-        """Run a Torznab search.
+        """Run a free-text search, the one kind every indexer supports.
 
-        ``search_type`` is the ``t`` parameter (``search``, ``tvsearch``,
-        ``music-search`` …). Free-text ``q`` is the most widely supported
-        search type, so callers fall back to it when a structured search is
-        not available. ``extended=1`` is always sent (Sonarr does the same) so
-        indexers include their full attribute set.
+        ``extended=1`` makes indexers include all their attributes, as Sonarr
+        does.
         """
         params: dict[str, Any] = {
-            "t": search_type,
+            "t": "search",
             "q": query,
             "limit": limit,
             "extended": 1,
         }
         if categories:
             params["cat"] = ",".join(str(category) for category in categories)
-        if extra:
-            params.update(extra)
         root = self._get_xml(params)
         return _entries(root)
 
-    def rss(
-        self, categories: list[int] | None = None, limit: int = 100
-    ) -> list[dict[str, Any]]:
+    def rss(self, categories: list[int] | None = None, limit: int = 100) -> list[dict[str, Any]]:
         """Fetch the indexer's latest releases (RSS sync)."""
         params: dict[str, Any] = {"t": "search", "limit": limit, "extended": 1}
         if categories:

@@ -78,9 +78,7 @@ def save(
     if len(audio) < 2:
         return None
 
-    saved = (
-        db.query(AlbumTorrent).filter(AlbumTorrent.info_hash == release.download_id).first()
-    )
+    saved = db.query(AlbumTorrent).filter(AlbumTorrent.info_hash == release.download_id).first()
     if saved is None:
         saved = AlbumTorrent(
             info_hash=release.download_id,

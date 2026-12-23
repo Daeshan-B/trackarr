@@ -9,7 +9,7 @@ from app.db.models import Artist, DownloadClient, History, Indexer, Release, Tra
 from app.db.session import SessionLocal
 from app.main import app
 from app.services import stalled
-from app.services.download_clients import QueueItem
+from app.services.download_clients import DownloadClientError, QueueItem
 from app.tasks import jobs, scheduler
 
 
@@ -244,3 +244,40 @@ def test_auto_import_can_be_turned_off(monkeypatch, enabled) -> None:
     monkeypatch.setattr(get_settings(), "auto_import", enabled)
     jobs.scan_imports()
     assert len(calls) == enabled
+
+
+def test_failed_send_can_be_grabbed_again(client, found, monkeypatch) -> None:
+    def refuse(*args, **kwargs):
+        raise DownloadClientError("disk full")
+
+    monkeypatch.setattr(client, "add_url", refuse, raising=False)
+    track = _track(download_id=None)
+    release = _release(track, "new")
+    with TestClient(app) as http:
+        url = f"/api/v1/tracks/{track.id}/grab"
+        body = http.post(url, json={"release_id": release.id}).json()
+    assert body["release"]["grabbed"] is False
+    assert "disk full" in body["message"]
+    assert automation.search_wanted(SessionLocal(), force=True)["grabbed"] == 0
+
+
+def test_seeders_can_go_down_and_usenet_has_none() -> None:
+    db = SessionLocal()
+    db.add(Indexer(name="i", url="http://i"))
+    db.commit()
+    track, indexer = _track(download_id=None), db.query(Indexer).one()
+    item = {"title": "A - Song", "info_hash": "h", "seeders": 50}
+
+    def search(*seeders):
+        seen = {}
+        for count in seeders:
+            indexers.save_search_result(db, track, indexer, {**item, "seeders": count}, seen)
+        return next(iter(seen.values()))
+
+    assert search(50).seeders == 50
+    assert search(0).seeders == 0
+    # Within one search, the indexer that knows most seeders is right.
+    assert search(3, 9, 4).seeders == 9
+
+    usenet = Release(title="A - Song", seeders=None)
+    assert automation.choose_release([usenet], get_settings()) is usenet

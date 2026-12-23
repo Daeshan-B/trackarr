@@ -162,10 +162,7 @@ def test_search_uses_query_categories_and_limit(monkeypatch) -> None:
 def test_get_xml_reports_html_body(monkeypatch) -> None:
     client = tb.TorznabClient("http://indexer.example/api")
 
-    html = (
-        '<!DOCTYPE html><html><head><meta charset="utf-8"></head>'
-        '<body>Login</body></html>'
-    )
+    html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>Login</body></html>'
 
     class FakeResponse:
         status_code = 200

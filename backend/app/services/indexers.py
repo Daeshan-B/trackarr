@@ -2,6 +2,7 @@
 
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
@@ -14,17 +15,35 @@ from app.services.torznab import TorznabClient, TorznabError
 
 logger = logging.getLogger(__name__)
 
+# Fields a release copies from an indexer's answer, next to its title.
+_ITEM_FIELDS = (
+    "guid",
+    "info_hash",
+    "size",
+    "seeders",
+    "leechers",
+    "download_url",
+    "quality",
+    "published_at",
+)
+
+
+@dataclass(frozen=True)
+class SearchTerms:
+    """Everything a worker thread needs to search one indexer for a track."""
+
+    title: str
+    artist: str
+    attempts: list[tuple[str, str, str]]
+    categories: list[int]
+    allowed: set[str]
+
 
 def parse_categories(raw: str | None) -> list[int]:
     """Parse a comma-separated category string into ints."""
     if not raw:
         return []
-    categories: list[int] = []
-    for part in raw.split(","):
-        part = part.strip()
-        if part.isdigit():
-            categories.append(int(part))
-    return categories
+    return [int(part) for part in raw.split(",") if part.strip().isdigit()]
 
 
 def test_indexer(indexer: Indexer) -> dict:
@@ -115,59 +134,29 @@ def _search_with_category_fallback(
     return []
 
 
-def _matches_track(
-    title: str | None,
-    track_title: str,
-    artist: str,
-    album: str,
-    kind: str,
-    require_artist: bool,
-) -> bool:
+def _matches_track(title: str | None, wanted: SearchTerms, kind: str, album: str) -> bool:
     """Reject indexer noise such as "Creepy Nuts" for the track "Creep".
 
-    Album attempts match on the album name (and require the artist, since album
-    names are often generic). Track/title attempts match on the track title;
-    the title-only fallback also requires the artist.
+    Album names and bare titles are often generic, so those attempts also need
+    the artist in the release title.
     """
     if not title:
         return False
-    if kind == "album" and album:
-        if not contains_phrase(title, album):
-            return False
-        if artist and not contains_phrase(title, artist):
-            return False
-        return True
-    if not contains_phrase(title, track_title):
+    phrase = album if kind == "album" else wanted.title
+    if not contains_phrase(title, phrase):
         return False
-    if require_artist and artist and not contains_phrase(title, artist):
-        return False
-    return True
+    return kind == "track" or not wanted.artist or contains_phrase(title, wanted.artist)
 
 
-def _search_indexer(
-    client: TorznabClient,
-    attempts: list[tuple[str, str, str]],
-    categories: list[int],
-    track_title: str,
-    artist: str,
-    allowed: set[str],
-) -> list[dict]:
+def _search_indexer(client: TorznabClient, wanted: SearchTerms) -> list[dict]:
+    """Try each query until one finds a release that can be downloaded."""
     found: list[dict] = []
-    for query, kind, album in attempts:
-        require_artist = kind == "title"
-        results = _search_with_category_fallback(client, query, categories)
+    for query, kind, album in wanted.attempts:
         matched = [
             item
-            for item in results
-            if is_wanted_release(item, allowed)
-            and _matches_track(
-                item.get("title"),
-                track_title,
-                artist,
-                album,
-                kind,
-                require_artist,
-            )
+            for item in _search_with_category_fallback(client, query, wanted.categories)
+            if is_wanted_release(item, wanted.allowed)
+            and _matches_track(item.get("title"), wanted, kind, album)
         ]
         found.extend(matched)
         # Dead torrents are not worth stopping for; keep trying other queries.
@@ -177,33 +166,20 @@ def _search_indexer(
 
 
 def _query_indexer(
-    url: str,
-    api_key: str | None,
-    attempts: list[tuple[str, str, str]],
-    categories: list[int],
-    track_title: str,
-    artist: str,
-    allowed: set[str],
+    url: str, api_key: str | None, wanted: SearchTerms
 ) -> tuple[list[dict], str | None]:
-    """Query one indexer off the request thread.
+    """Query one indexer; returns its results and an error, if any.
 
-    Each worker owns its own Torznab client and does no database work, so the
-    slow network calls run concurrently without touching the shared session.
+    Runs on a worker thread, so it must not touch the database session.
     """
+    client = TorznabClient(url, api_key)
     try:
-        client = TorznabClient(url, api_key)
-        try:
-            return (
-                _search_indexer(
-                    client, attempts, categories, track_title, artist, allowed
-                ),
-                None,
-            )
-        finally:
-            client.close()
+        return _search_indexer(client, wanted), None
     except TorznabError as exc:
-        logger.warning("Indexer search failed for %s: %s", attempts, exc)
+        logger.warning("Indexer search failed for %s: %s", wanted.title, exc)
         return [], str(exc)
+    finally:
+        client.close()
 
 
 def search_track(db: Session, track: Track) -> tuple[list[Release], list[str]]:
@@ -215,28 +191,21 @@ def search_track(db: Session, track: Track) -> tuple[list[Release], list[str]]:
     queried concurrently (as Sonarr does) so a slow feed does not serialise the
     whole search.
     """
-    attempts = _query_attempts(track, library.studio_albums(track))
-    track_title = track.title
-    artist = track.artist.name if track.artist else ""
-    indexers = db.query(Indexer).filter(Indexer.enabled.is_(True)).order_by(Indexer.name).all()
     settings = settings_service.get_effective_settings(db)
-    categories = parse_categories(settings.categories)
-    allowed = parse_allowed(settings.allowed_qualities)
+    wanted = SearchTerms(
+        title=track.title,
+        artist=track.artist.name if track.artist else "",
+        attempts=_query_attempts(track, library.studio_albums(track)),
+        categories=parse_categories(settings.categories),
+        allowed=parse_allowed(settings.allowed_qualities),
+    )
+    indexers = db.query(Indexer).filter(Indexer.enabled.is_(True)).order_by(Indexer.name).all()
 
     outcomes: list[tuple[Indexer, list[dict], str | None]] = []
     if indexers:
         with ThreadPoolExecutor(max_workers=min(8, len(indexers))) as pool:
             futures = {
-                pool.submit(
-                    _query_indexer,
-                    indexer.url,
-                    indexer.api_key,
-                    attempts,
-                    categories,
-                    track_title,
-                    artist,
-                    allowed,
-                ): indexer
+                pool.submit(_query_indexer, indexer.url, indexer.api_key, wanted): indexer
                 for indexer in indexers
             }
             for future in as_completed(futures):
@@ -245,32 +214,27 @@ def search_track(db: Session, track: Track) -> tuple[list[Release], list[str]]:
                 outcomes.append((indexer, results, error))
 
     errors: list[str] = []
-    by_id: dict[int, Release] = {}
+    # The same torrent can come back from several indexers; keep it once.
+    seen: dict[int, Release] = {}
     for indexer, results, error in outcomes:
         record_indexer_result(indexer, error)
         if error:
             errors.append(f"{indexer.name}: {error}")
             continue
         for item in results:
-            release = save_search_result(db, track, indexer, item)
-            if release.id is not None:
-                # The same torrent can come back from several indexers; return
-                # each stored release once.
-                by_id[release.id] = release
+            save_search_result(db, track, indexer, item, seen)
 
     track.last_searched_at = utcnow()
     db.commit()
 
     releases = sorted(
-        by_id.values(),
+        seen.values(),
         key=lambda release: (-(release.seeders or 0), release.size or 0),
     )
     return releases, errors
 
 
-def _find_release(
-    db: Session, track: Track, indexer: Indexer, item: dict
-) -> Release | None:
+def _find_release(db: Session, track: Track, indexer: Indexer, item: dict) -> Release | None:
     query = db.query(Release).filter(Release.track_id == track.id)
     info_hash = item.get("info_hash")
     guid = item.get("guid")
@@ -279,71 +243,64 @@ def _find_release(
     elif guid:
         query = query.filter(Release.guid == guid)
     else:
-        query = query.filter(
-            Release.title == item.get("title"), Release.indexer_id == indexer.id
-        )
+        query = query.filter(Release.title == item.get("title"), Release.indexer_id == indexer.id)
     return query.first()
 
 
 def _apply_item(release: Release, item: dict) -> None:
-    """Copy fresh Torznab fields onto a release, keeping previous values.
+    """Copy what the indexer says now, keeping older values it leaves out.
 
-    The same torrent can be reported by several indexers with different stats.
-    Keep the first title/download link (they describe the same torrent) and the
-    highest seeder/leecher counts, so a later indexer with worse stats cannot
-    downgrade a result.
+    Seeders especially must be able to go down, or a dead torrent keeps looking
+    alive.
     """
-    release.title = release.title or item.get("title") or "Unknown"
-    release.guid = release.guid or item.get("guid")
-    release.info_hash = release.info_hash or item.get("info_hash")
-    release.download_url = release.download_url or item.get("download_url")
-    release.quality = item.get("quality") or release.quality
-    release.published_at = release.published_at or item.get("published_at")
-    if release.size is None and item.get("size") is not None:
-        release.size = item["size"]
-    if item.get("seeders") is not None:
-        release.seeders = max(release.seeders or 0, item["seeders"])
-    if item.get("leechers") is not None:
-        release.leechers = max(release.leechers or 0, item["leechers"])
+    release.title = item.get("title") or release.title or "Unknown"
+    for field in _ITEM_FIELDS:
+        value = item.get(field)
+        if value is not None:
+            setattr(release, field, value)
+
+
+def _merge_item(release: Release, item: dict) -> None:
+    """Add what another indexer reports about the same torrent in one search.
+
+    Counts differ per indexer because each asks its own tracker, so the highest
+    is closest to the truth.
+    """
+    for field in _ITEM_FIELDS:
+        if getattr(release, field) is None:
+            setattr(release, field, item.get(field))
+    release.seeders = max(release.seeders or 0, item.get("seeders") or 0)
+    release.leechers = max(release.leechers or 0, item.get("leechers") or 0)
 
 
 def save_search_result(
-    db: Session, track: Track, indexer: Indexer, item: dict
-) -> Release:
-    """Store a search hit, or refresh it when it already exists.
+    db: Session, track: Track, indexer: Indexer, item: dict, seen: dict[int, Release]
+) -> None:
+    """Store a search hit in the database and in ``seen``, the results so far.
 
-    Search results must always be returned to the caller — unlike RSS sync, a
-    duplicate is not a reason to hide the release from the user.
+    Unlike RSS sync, a known release is refreshed and returned again.
     """
     release = _find_release(db, track, indexer, item)
+    if release is not None and release.id in seen:
+        _merge_item(release, item)
+        return
     if release is None:
-        release = Release(track_id=track.id, indexer_id=indexer.id)
+        release = Release(track_id=track.id)
         db.add(release)
+    # The download link belongs to the indexer that reported it.
+    release.indexer_id = indexer.id
     _apply_item(release, item)
     db.flush()
-    return release
+    seen[release.id] = release
 
 
-def store_release(
-    db: Session, track: Track, indexer: Indexer, item: dict
-) -> Release | None:
+def store_release(db: Session, track: Track, indexer: Indexer, item: dict) -> Release | None:
     """Store a release seen during RSS sync; ``None`` when already known."""
     if _find_release(db, track, indexer, item) is not None:
         return None
 
-    release = Release(
-        track_id=track.id,
-        indexer_id=indexer.id,
-        title=item.get("title") or "Unknown",
-        guid=item.get("guid"),
-        info_hash=item.get("info_hash"),
-        size=item.get("size"),
-        seeders=item.get("seeders"),
-        leechers=item.get("leechers"),
-        download_url=item.get("download_url"),
-        quality=item.get("quality"),
-        published_at=item.get("published_at"),
-    )
+    release = Release(track_id=track.id, indexer_id=indexer.id)
+    _apply_item(release, item)
     db.add(release)
     db.flush()
     return release
@@ -352,9 +309,7 @@ def store_release(
 def grab_release(db: Session, track: Track, release_id: int) -> Release:
     """Mark a release as grabbed and record it in history."""
     release = (
-        db.query(Release)
-        .filter(Release.id == release_id, Release.track_id == track.id)
-        .first()
+        db.query(Release).filter(Release.id == release_id, Release.track_id == track.id).first()
     )
     if release is None:
         raise LookupError("Release not found for this track")
@@ -392,6 +347,18 @@ def update_indexer(db: Session, indexer: Indexer, data: dict) -> Indexer:
     return indexer
 
 
-def delete_indexer(db: Session, indexer: Indexer) -> None:
+def remove_indexer(db: Session, indexer: Indexer) -> None:
+    """Remove an indexer with its search results. The caller owns the transaction.
+
+    Releases that were downloaded stay, because imports, the Downloads page and
+    duplicate checks still need them.
+    """
+    db.query(Release).filter(
+        Release.indexer_id == indexer.id, Release.download_id.is_(None)
+    ).delete()
     db.delete(indexer)
+
+
+def delete_indexer(db: Session, indexer: Indexer) -> None:
+    remove_indexer(db, indexer)
     db.commit()

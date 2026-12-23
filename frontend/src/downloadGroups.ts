@@ -1,3 +1,5 @@
+/** Sorting, grouping and filtering for the Downloads page. */
+
 import type { Download } from "./api";
 import type { SortDir } from "./components/SortHeader";
 

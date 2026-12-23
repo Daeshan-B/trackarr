@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type Indexer, type IndexerTestResult } from "../api";
-import { parseDate } from "../format";
+import { errorMessage } from "../messages";
+import { formatDateTime } from "../format";
 import ConfirmDialog from "../components/ConfirmDialog";
 import ProwlarrPanel from "../components/ProwlarrPanel";
-import { Alert, Empty, PageHeader, Panel } from "../components/ui";
+import { Alert, Empty, Panel } from "../components/ui";
 
 type StatusKey = "online" | "error" | "disabled" | "untested";
 
@@ -14,13 +15,6 @@ function statusOf(indexer: Indexer): StatusKey {
   return "untested";
 }
 
-const STATUS_LABEL: Record<StatusKey, string> = {
-  online: "online",
-  error: "error",
-  disabled: "disabled",
-  untested: "untested",
-};
-
 const STATUS_BADGE: Record<StatusKey, string> = {
   online: "badge-ok",
   error: "badge-error",
@@ -28,13 +22,7 @@ const STATUS_BADGE: Record<StatusKey, string> = {
   untested: "badge-warning",
 };
 
-function formatChecked(value: string | null): string {
-  if (!value) return "";
-  const date = parseDate(value);
-  return !date ? "" : date.toLocaleString();
-}
-
-export default function IndexersView({ embedded = false }: { embedded?: boolean }) {
+export default function IndexersView() {
   const [indexers, setIndexers] = useState<Indexer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +36,7 @@ export default function IndexersView({ embedded = false }: { embedded?: boolean 
       setIndexers(await api.indexers());
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -72,7 +60,7 @@ export default function IndexersView({ embedded = false }: { embedded?: boolean 
         ),
       );
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       setIndexers((prev) =>
         prev.map((item) =>
           item.id === indexer.id
@@ -85,10 +73,6 @@ export default function IndexersView({ embedded = false }: { embedded?: boolean 
     }
   }
 
-  function remove(indexer: Indexer) {
-    setPendingDelete(indexer);
-  }
-
   async function confirmDelete() {
     if (!pendingDelete) return;
     const indexer = pendingDelete;
@@ -97,7 +81,7 @@ export default function IndexersView({ embedded = false }: { embedded?: boolean 
       await api.deleteIndexer(indexer.id);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     }
   }
 
@@ -114,13 +98,11 @@ export default function IndexersView({ embedded = false }: { embedded?: boolean 
         <div className="indexer-item-main">
           <div className="indexer-item-head">
             <span className="indexer-name">{indexer.name}</span>
-            <span className={`badge ${STATUS_BADGE[status]}`}>
-              {STATUS_LABEL[status]}
-            </span>
+            <span className={`badge ${STATUS_BADGE[status]}`}>{status}</span>
           </div>
           <span className="indexer-meta">
             {indexer.url} · {indexer.has_api_key ? "API key set" : "no API key"}
-            {indexer.last_checked_at ? ` · checked ${formatChecked(indexer.last_checked_at)}` : ""}
+            {indexer.last_checked_at ? ` · checked ${formatDateTime(indexer.last_checked_at)}` : ""}
           </span>
           {indexer.last_error && (
             <span className="indexer-error" title={indexer.last_error}>
@@ -146,7 +128,7 @@ export default function IndexersView({ embedded = false }: { embedded?: boolean 
             {testingId === indexer.id ? "Testing…" : "Test"}
           </button>
           {canDelete && (
-            <button className="btn btn-small" onClick={() => remove(indexer)}>
+            <button className="btn btn-small" onClick={() => setPendingDelete(indexer)}>
               Delete
             </button>
           )}
@@ -157,8 +139,6 @@ export default function IndexersView({ embedded = false }: { embedded?: boolean 
 
   return (
     <>
-      {!embedded && <PageHeader title="Indexers" />}
-
       <ProwlarrPanel onSynced={load} />
 
       {error && <Alert kind="error">{error}</Alert>}

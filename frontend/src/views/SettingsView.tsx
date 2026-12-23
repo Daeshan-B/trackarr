@@ -1,23 +1,18 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, type QualityOptions, type Settings, type User } from "../api";
+import { errorMessage } from "../messages";
 import { useUser } from "../auth";
 import DatabasePanel from "../components/DatabasePanel";
 import MaintenancePanel from "../components/MaintenancePanel";
 import QualityPicker from "../components/QualityPicker";
 import UsersPanel from "../components/UsersPanel";
-import { LANGUAGE_OPTIONS } from "../filters";
+import { LANGUAGE_OPTIONS } from "../languages";
 import { Alert, PageHeader, Panel } from "../components/ui";
 import ClientsView from "./ClientsView";
 import IndexersView from "./IndexersView";
 
 type SettingsTab =
-  | "profile"
-  | "library"
-  | "indexers"
-  | "clients"
-  | "maintenance"
-  | "users"
-  | "database";
+  "profile" | "library" | "indexers" | "clients" | "maintenance" | "users" | "database";
 
 const TABS: Array<{ key: SettingsTab; label: string; admin?: boolean }> = [
   { key: "profile", label: "Profiles" },
@@ -29,32 +24,11 @@ const TABS: Array<{ key: SettingsTab; label: string; admin?: boolean }> = [
   { key: "database", label: "Database", admin: true },
 ];
 
-const EMPTY: Settings = {
-  import_mode: "copy",
-  auto_import: true,
-  auto_grab: false,
-  categories: "3000,3010,3030,3040",
-  allowed_qualities: "any",
-  min_seeders: 1,
-  stalled_timeout_hours: 6,
-  preferred_format: "FLAC",
-  preferred_language: "en",
-  naming_format: "{artist}/{album} ({year})/{track} - {title}{ext}",
-  rss_sync_interval_minutes: 15,
-  wanted_search_interval_hours: 24,
-  import_scan_interval_seconds: 60,
-};
-
-export default function SettingsView({
-  onUserChanged,
-}: {
-  onUserChanged: (user: User) => void;
-}) {
+export default function SettingsView({ onUserChanged }: { onUserChanged: (user: User) => void }) {
   const user = useUser();
   const [tab, setTab] = useState<SettingsTab>("profile");
-  const [form, setForm] = useState<Settings>({ ...EMPTY });
+  const [form, setForm] = useState<Settings | null>(null);
   const [qualities, setQualities] = useState<QualityOptions | null>(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -64,28 +38,24 @@ export default function SettingsView({
         setForm(settings);
         setQualities(options);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)))
-      .finally(() => setLoading(false));
+      .catch((err) => setError(errorMessage(err)));
   }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (!form) return;
     setError(null);
     setNotice(null);
     try {
-      await api.updateSettings(form);
+      setForm(await api.updateSettings(form));
       setNotice("Settings saved.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     }
   }
 
   function set<K extends keyof Settings>(key: K, value: Settings[K]) {
-    setForm((prev) => ({ ...prev, [key]: value }));
-  }
-
-  if (loading) {
-    return <Panel>Loading…</Panel>;
+    setForm((prev) => prev && { ...prev, [key]: value });
   }
 
   return (
@@ -98,9 +68,7 @@ export default function SettingsView({
             <button
               key={item.key}
               type="button"
-              className={
-                tab === item.key ? "settings-nav-link active" : "settings-nav-link"
-              }
+              className={tab === item.key ? "settings-nav-link active" : "settings-nav-link"}
               onClick={() => setTab(item.key)}
             >
               {item.label}
@@ -109,13 +77,16 @@ export default function SettingsView({
         </nav>
 
         <div className="settings-content">
-          {tab === "indexers" && <IndexersView embedded />}
-          {tab === "clients" && <ClientsView embedded />}
+          {tab === "indexers" && <IndexersView />}
+          {tab === "clients" && <ClientsView />}
           {tab === "maintenance" && <MaintenancePanel />}
           {tab === "users" && user.is_admin && <UsersPanel onSelfChanged={onUserChanged} />}
           {tab === "database" && user.is_admin && <DatabasePanel />}
 
-          {(tab === "profile" || tab === "library") && (
+          {(tab === "profile" || tab === "library") && !form && (
+            <Panel>{error ? `Could not load your settings: ${error}` : "Loading…"}</Panel>
+          )}
+          {(tab === "profile" || tab === "library") && form && (
             <form onSubmit={submit}>
               {tab === "profile" && qualities && (
                 <QualityPicker
@@ -136,9 +107,8 @@ export default function SettingsView({
                         onChange={(e) => set("categories", e.target.value)}
                       />
                       <span className="field-hint">
-                        Torznab category IDs used for every indexer. Audio: 3000, 3010
-                        (MP3), 3020 (Video), 3030 (Audiobook), 3040 (Lossless), 3050
-                        (Other).
+                        Torznab category IDs used for every indexer. Audio: 3000, 3010 (MP3), 3020
+                        (Video), 3030 (Audiobook), 3040 (Lossless), 3050 (Other).
                       </span>
                     </label>
 
@@ -198,9 +168,9 @@ export default function SettingsView({
                     </label>
 
                     <p className="field-hint field-wide">
-                      Preferred format and language guide automatic grabbing. They
-                      never hide search results. A stuck download is only dropped once
-                      another release is found; 0 hours turns that off.
+                      Preferred format and language guide automatic grabbing. They never hide search
+                      results. A stuck download is only dropped once another release is found; 0
+                      hours turns that off.
                     </p>
                   </div>
                 </Panel>
@@ -219,6 +189,10 @@ export default function SettingsView({
                         <option value="move">Move</option>
                         <option value="hardlink">Hard link</option>
                       </select>
+                      <span className="field-hint">
+                        A hard link takes no extra space, but the song keeps its original tags so it
+                        can still be seeded.
+                      </span>
                     </label>
 
                     <label className="field-checkbox">
@@ -238,8 +212,8 @@ export default function SettingsView({
                         onChange={(e) => set("naming_format", e.target.value)}
                       />
                       <span className="field-hint">
-                        Placeholders: {"{artist}"} {"{album}"} {"{year}"} {"{track}"}{" "}
-                        {"{title}"} {"{ext}"}
+                        Placeholders: {"{artist}"} {"{album}"} {"{year}"} {"{track}"} {"{title}"}{" "}
+                        {"{ext}"}
                       </span>
                     </label>
 
@@ -249,9 +223,7 @@ export default function SettingsView({
                         type="number"
                         min={1}
                         value={form.rss_sync_interval_minutes}
-                        onChange={(e) =>
-                          set("rss_sync_interval_minutes", Number(e.target.value))
-                        }
+                        onChange={(e) => set("rss_sync_interval_minutes", Number(e.target.value))}
                       />
                     </label>
 

@@ -1,3 +1,4 @@
+import os
 import wave
 from pathlib import Path
 
@@ -7,8 +8,9 @@ import pytest
 import app.services.downloads as downloads
 import app.services.importer as importer
 from app.core.config import get_settings
-from app.db.models import Album, Artist, Indexer, Release, Track
+from app.db.models import Album, Artist, History, Indexer, Release, Track
 from app.db.session import SessionLocal
+from app.services import audio_tags
 
 
 def make_wav(path: Path) -> None:
@@ -70,9 +72,7 @@ def test_build_target_path_custom_naming(monkeypatch: pytest.MonkeyPatch) -> Non
     db = SessionLocal()
     track = seed_track(db)
     settings = get_settings()
-    monkeypatch.setattr(
-        settings, "naming_format", "{artist}/{album}/{track}-{title}{ext}"
-    )
+    monkeypatch.setattr(settings, "naming_format", "{artist}/{album}/{track}-{title}{ext}")
     path = importer.build_target_path(track, ".flac", settings)
     assert path.name == "01-Test Song.flac"
 
@@ -163,3 +163,103 @@ def test_match_file_to_track_single_candidate(tmp_path: Path) -> None:
     source = tmp_path / "mystery.wav"
     make_wav(source)
     assert importer.match_file_to_track(source, [track]) is track
+
+
+def test_hard_links_leave_the_seeded_file_alone(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(get_settings(), "import_mode", "hardlink")
+    db = SessionLocal()
+    track = seed_track(db)
+    source = tmp_path / "download.wav"
+    make_wav(source)
+    before = source.read_bytes()
+    assert importer.import_file(db, source, track) == "imported"
+    assert os.path.samefile(source, track.file_path)
+    assert source.read_bytes() == before
+
+    # Across disks linking is not possible; the copy can be tagged safely.
+    def no_link(*args):
+        raise OSError
+
+    monkeypatch.setattr(importer.os, "link", no_link)
+    other = seed_track(db, title="Other")
+    assert importer.import_file(db, source, other) == "imported"
+    assert source.read_bytes() == before
+    assert audio_tags.read_audio_info(Path(other.file_path)).title == "Other"
+
+
+def test_failed_import_leaves_no_song_behind(tmp_path: Path, monkeypatch) -> None:
+    db = SessionLocal()
+    track = seed_track(db)
+    source = tmp_path / "download.wav"
+    make_wav(source)
+
+    def disk_full(source, target, mode):
+        target.write_bytes(b"half")
+        raise OSError("No space left")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(importer, "_transfer", disk_full)
+        with pytest.raises(OSError):
+            importer.import_file(db, source, track)
+    db.rollback()
+    assert track.status == "wanted"
+    assert importer.import_file(db, source, track) == "imported"
+    assert [path.name for path in Path(track.file_path).parent.iterdir()] == ["01 - Test Song.wav"]
+
+
+def _grab(db, track, item_id="DL") -> None:
+    indexer = Indexer(name="Fake", url="http://i")
+    db.add(indexer)
+    db.flush()
+    db.add(
+        Release(
+            track_id=track.id,
+            indexer_id=indexer.id,
+            title="r",
+            download_id=item_id,
+            download_status="queued",
+        )
+    )
+    db.commit()
+
+
+def _finished(monkeypatch, path: Path) -> None:
+    items = [FakeItem("DL", "release", str(path))]
+    monkeypatch.setattr(downloads, "scan_download_clients", lambda db: items)
+
+
+def test_unrecognised_album_does_not_import_a_random_song(tmp_path, monkeypatch) -> None:
+    db = SessionLocal()
+    track = seed_track(db, title="Wanted Song")
+    _grab(db, track)
+    make_wav(tmp_path / "aaa.wav")
+    make_wav(tmp_path / "bbb.wav")
+    _finished(monkeypatch, tmp_path)
+    stats = importer.scan_imports(db)
+    assert (stats["imported"], stats["unmatched"]) == (0, 2)
+    assert track.status == "wanted"
+
+
+def test_problems_are_recorded_once(tmp_path, monkeypatch) -> None:
+    db = SessionLocal()
+    _grab(db, seed_track(db))
+    _finished(monkeypatch, tmp_path)
+    for _ in range(3):
+        importer.scan_imports(db)
+    assert db.query(History).filter(History.event == "import_failed").count() == 1
+
+
+def test_moved_download_is_not_reported_as_missing(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(get_settings(), "import_mode", "move")
+    db = SessionLocal()
+    _grab(db, seed_track(db))
+    make_wav(tmp_path / "01 - Test Song.wav")
+    _finished(monkeypatch, tmp_path)
+    assert importer.scan_imports(db)["imported"] == 1
+    assert importer.scan_imports(db)["skipped"] == 1
+    assert [entry.event for entry in db.query(History)] == ["import"]
+
+
+def test_cover_type_is_detected() -> None:
+    assert audio_tags._image_type(b"\x89PNG\r\n") == "image/png"
+    assert audio_tags._image_type(b"\xff\xd8\xff") == "image/jpeg"

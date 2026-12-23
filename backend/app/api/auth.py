@@ -1,10 +1,12 @@
+"""Signing in and out, and changing your own account."""
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import SESSION_COOKIE, session_user
 from app.db.models import User
 from app.db.session import get_db
-from app.schemas.user import Login, LoginChange, UserOut
+from app.schemas.user import Login, LoginChange, ProfileChange, UserOut
 from app.services import users
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -63,6 +65,18 @@ def change_login(
             payload.username,
             payload.password,
             request.cookies.get(SESSION_COOKIE, ""),
+            payload.display_name,
         )
+    except users.UserError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.put("/me/profile", response_model=UserOut)
+def change_profile(
+    payload: ProfileChange, user: User = Depends(session_user), db: Session = Depends(get_db)
+) -> User:
+    """Change the display name, which does not need the password."""
+    try:
+        return users.change_display_name(db, user, payload.display_name)
     except users.UserError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

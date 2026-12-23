@@ -1,3 +1,9 @@
+"""The interface every download client implements, and the data it exchanges.
+
+To support another client, subclass ``DownloadClientBase`` and add it to
+``registry.py``.
+"""
+
 import unicodedata
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -13,12 +19,13 @@ class DownloadClientError(Exception):
 
 @dataclass
 class DownloadItem:
+    """A finished download that may be imported."""
+
     id: str
     name: str
     file_path: str
     category: str | None
     size: int
-    status: str = "completed"
 
 
 @dataclass
@@ -89,7 +96,6 @@ class DownloadClientBase(ABC):
     type = ""
 
     def __init__(self, client: DownloadClient) -> None:
-        self.client = client
         if client.base_url:
             self.base_url = client.base_url.rstrip("/")
         elif client.port:

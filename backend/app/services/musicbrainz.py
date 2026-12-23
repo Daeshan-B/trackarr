@@ -23,8 +23,8 @@ from app.services.recording_rank import (
 logger = logging.getLogger(__name__)
 
 MB_BASE_URL = "https://musicbrainz.org/ws/2"
-COVER_ART_BASE_URL = "https://coverartarchive.org"
 
+# Added to a search to leave out live takes, remixes and videos.
 _ORIGINALS_ONLY = (
     " AND status:official AND primarytype:(album OR single OR ep)"
     " NOT comment:(live OR remix OR karaoke OR instrumental) NOT video:true"
@@ -33,6 +33,14 @@ _ORIGINALS_ONLY = (
 
 class MusicBrainzError(Exception):
     """Raised when MusicBrainz cannot satisfy a request."""
+
+
+class _Busy(Exception):
+    """A temporary problem that is worth another try."""
+
+    def __init__(self, message: str, retry_after: float = 0.0) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 def _escape_query(value: str) -> str:
@@ -58,82 +66,56 @@ class MusicBrainzClient:
     _MAX_RETRIES = 5
 
     @staticmethod
-    def _retry_after(response: httpx.Response) -> float | None:
-        value = response.headers.get("Retry-After")
-        if value is None:
-            return None
+    def _retry_after(response: httpx.Response) -> float:
+        """Seconds the server asks to wait, within reason."""
         try:
-            return max(float(value), 0.0)
+            return min(max(float(response.headers.get("Retry-After", 0)), 0.0), 30.0)
         except ValueError:
-            return None
-
-    def _backoff(self, attempt: int) -> float:
-        """Grow the wait between retries so a busy MusicBrainz can recover."""
-        return self._min_interval * (attempt + 1)
+            return 0.0
 
     def _get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-        # Serialize requests so the rate limit is respected even with concurrent
-        # FastAPI worker threads.
+        """Fetch a page, waiting its turn and retrying while the server is busy."""
+        # One request at a time, whichever thread it comes from.
         with self._lock:
-            last_error: MusicBrainzError | None = None
-            for attempt in range(self._MAX_RETRIES):
-                elapsed = time.monotonic() - self._last_request
-                if elapsed < self._min_interval:
-                    time.sleep(self._min_interval - elapsed)
-                self._last_request = time.monotonic()
+            for attempt in range(1, self._MAX_RETRIES + 1):
                 try:
-                    response = self._client.get(path, params=params)
-                except httpx.TransportError as exc:
-                    # Timeouts and connection drops are often transient; retry with
-                    # the same spacing used for rate limits.
-                    last_error = MusicBrainzError(f"MusicBrainz request failed: {exc}")
-                    if attempt < self._MAX_RETRIES - 1:
-                        delay = self._backoff(attempt)
-                        logger.warning(
-                            "MusicBrainz transport error, retrying in %.1fs (%s/%s): %s",
-                            delay,
-                            attempt + 1,
-                            self._MAX_RETRIES,
-                            exc,
-                        )
-                        time.sleep(delay)
-                        continue
-                    raise last_error from exc
-                except httpx.HTTPError as exc:
-                    raise MusicBrainzError(f"MusicBrainz request failed: {exc}") from exc
-
-                if response.status_code in (429, 500, 502, 503, 504):
-                    # Rate limiting, busy servers and gateway timeouts are all
-                    # transient; back off and try again.
-                    retry_after = self._retry_after(response)
-                    suffix = (
-                        f" (retry after {retry_after:g}s)" if retry_after is not None else ""
+                    return self._attempt(path, params)
+                except _Busy as busy:
+                    if attempt == self._MAX_RETRIES:
+                        raise MusicBrainzError(str(busy)) from busy
+                    # Wait longer each time so MusicBrainz can recover.
+                    delay = max(busy.retry_after, self._min_interval * attempt)
+                    logger.warning(
+                        "%s; retrying in %.1fs (%s/%s)", busy, delay, attempt, self._MAX_RETRIES
                     )
-                    last_error = MusicBrainzError(
-                        "MusicBrainz is rate limiting requests; try again shortly" + suffix
-                    )
-                    if attempt < self._MAX_RETRIES - 1:
-                        delay = max(retry_after or 0.0, self._backoff(attempt))
-                        logger.warning(
-                            "MusicBrainz rate limited, retrying in %.1fs (%s/%s)",
-                            delay,
-                            attempt + 1,
-                            self._MAX_RETRIES,
-                        )
-                        time.sleep(delay)
-                        continue
-                    raise last_error
+                    time.sleep(delay)
+        raise AssertionError("unreachable")
 
-                if response.status_code == 404:
-                    raise MusicBrainzError("Recording or release not found on MusicBrainz")
-                if response.status_code != 200:
-                    raise MusicBrainzError(f"MusicBrainz returned HTTP {response.status_code}")
-                try:
-                    return response.json()
-                except ValueError as exc:
-                    raise MusicBrainzError("MusicBrainz returned an invalid response") from exc
+    def _attempt(self, path: str, params: dict[str, Any] | None) -> dict[str, Any]:
+        elapsed = time.monotonic() - self._last_request
+        if elapsed < self._min_interval:
+            time.sleep(self._min_interval - elapsed)
+        self._last_request = time.monotonic()
 
-        raise last_error if last_error else MusicBrainzError("MusicBrainz request failed")
+        try:
+            response = self._client.get(path, params=params)
+        except httpx.TransportError as exc:
+            raise _Busy(f"MusicBrainz request failed: {exc}") from exc
+        except httpx.HTTPError as exc:
+            raise MusicBrainzError(f"MusicBrainz request failed: {exc}") from exc
+
+        if response.status_code in (429, 500, 502, 503, 504):
+            wait = self._retry_after(response)
+            hint = f" (retry after {wait:g}s)" if wait else ""
+            raise _Busy(f"MusicBrainz is rate limiting requests; try again shortly{hint}", wait)
+        if response.status_code == 404:
+            raise MusicBrainzError("Recording or release not found on MusicBrainz")
+        if response.status_code != 200:
+            raise MusicBrainzError(f"MusicBrainz returned HTTP {response.status_code}")
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise MusicBrainzError("MusicBrainz returned an invalid response") from exc
 
     def search_recordings(
         self, artist: str | None, title: str, limit: int = 10
@@ -157,6 +139,7 @@ class MusicBrainzClient:
         return rank_recordings(list(found.values()), artist, title)[:limit]
 
     def _collect(self, found: dict[str, dict[str, Any]], query: str, pages: int = 1) -> None:
+        """Add search results to ``found``; a failure keeps what is there."""
         for page in range(pages):
             params = {"query": query, "fmt": "json", "limit": 100, "offset": page * 100}
             try:
@@ -295,9 +278,7 @@ def release_options(recording: dict[str, Any]) -> list[dict[str, Any]]:
     return options
 
 
-def track_position(
-    release: dict[str, Any], recording_mbid: str
-) -> tuple[int | None, int | None]:
+def track_position(release: dict[str, Any], recording_mbid: str) -> tuple[int | None, int | None]:
     """Find the track/disc position of a recording within a release."""
     for medium in release.get("media") or []:
         for track in medium.get("tracks") or []:
@@ -309,24 +290,23 @@ def track_position(
 def release_detail(release: dict[str, Any]) -> dict[str, Any]:
     """Normalize a full release lookup for the UI's "more details" view."""
     release_group = release.get("release-group") or {}
-    media: list[dict[str, Any]] = []
-    for medium in release.get("media") or []:
-        media.append(
-            {
-                "position": medium.get("position"),
-                "format": medium.get("format"),
-                "track_count": medium.get("track-count"),
-                "tracks": [
-                    {
-                        "position": track.get("position"),
-                        "title": track.get("title"),
-                        "length_ms": track.get("length"),
-                        "recording_id": (track.get("recording") or {}).get("id"),
-                    }
-                    for track in medium.get("tracks") or []
-                ],
-            }
-        )
+    media = [
+        {
+            "position": medium.get("position"),
+            "format": medium.get("format"),
+            "track_count": medium.get("track-count"),
+            "tracks": [
+                {
+                    "position": track.get("position"),
+                    "title": track.get("title"),
+                    "length_ms": track.get("length"),
+                    "recording_id": (track.get("recording") or {}).get("id"),
+                }
+                for track in medium.get("tracks") or []
+            ],
+        }
+        for medium in release.get("media") or []
+    ]
     cover = release.get("cover-art-archive") or {}
     return {
         "id": release.get("id"),

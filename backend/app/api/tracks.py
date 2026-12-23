@@ -1,3 +1,5 @@
+"""Tracks: add, delete, search and grab."""
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -47,7 +49,7 @@ def add_track(payload: TrackCreate, db: Session = Depends(get_db)) -> TrackAddRe
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     fresh = library.get_track(db, track.id)
-    assert fresh is not None  # noqa: S101 - we just created/loaded it
+    assert fresh is not None
     return TrackAddResult(track=TrackOut.model_validate(fresh), created=created)
 
 
@@ -94,9 +96,7 @@ def auto_search_track(track_id: int, db: Session = Depends(get_db)) -> AutoSearc
 
 
 @router.post("/{track_id}/grab", response_model=GrabResult, dependencies=[can_request])
-def grab_track(
-    track_id: int, payload: GrabRequest, db: Session = Depends(get_db)
-) -> GrabResult:
+def grab_track(track_id: int, payload: GrabRequest, db: Session = Depends(get_db)) -> GrabResult:
     track = library.get_track(db, track_id)
     if track is None:
         raise HTTPException(status_code=404, detail="Track not found")
@@ -106,13 +106,6 @@ def grab_track(
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    status = download_service.send_release(db, release)
-    if status == "no_client":
-        message = "Grab recorded. No download client is configured, so nothing was sent."
-    elif status.startswith("error:"):
-        detail = status[len("error:"):].strip()
-        message = f"Grab recorded, but sending failed: {detail}"
-    else:
-        message = f"Grabbed and sent to {status}."
-
+    message = download_service.describe_send(download_service.send_release(db, release))
+    db.commit()
     return GrabResult(message=message, release=ReleaseOut.model_validate(release))

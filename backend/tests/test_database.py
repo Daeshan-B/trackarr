@@ -57,9 +57,7 @@ def test_secrets_are_hidden_and_read_only(ids) -> None:
             assert "topsecret" not in client.get(f"{URL}/{table}").text
         # Searching must not reveal them either.
         assert client.get(f"{URL}/indexers", params={"search": "topsec"}).json()["total"] == 0
-        response = client.put(
-            f"{URL}/indexers/{ids['indexer']}", json={"values": {"api_key": "x"}}
-        )
+        response = client.put(f"{URL}/indexers/{ids['indexer']}", json={"values": {"api_key": "x"}})
         assert response.status_code == 422
 
 

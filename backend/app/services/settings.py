@@ -2,12 +2,16 @@
 
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.config import get_settings as get_env_settings
 from app.db.models import Setting
 
+IMPORT_MODES = ("copy", "move", "hardlink")
+
+# Everything else can only be set with environment variables.
 EDITABLE_KEYS = [
     "import_mode",
     "auto_import",
@@ -26,6 +30,7 @@ EDITABLE_KEYS = [
 
 
 def _coerce(current: Any, raw: str) -> Any:
+    """Convert stored text to the type of the setting's default."""
     if isinstance(current, bool):
         return raw.lower() in ("1", "true", "yes", "on")
     if isinstance(current, int):
@@ -50,12 +55,38 @@ def list_settings(db: Session) -> dict:
     return {key: getattr(settings, key) for key in EDITABLE_KEYS}
 
 
-def update_settings(db: Session, payload: dict) -> dict:
+def check_settings(settings: Settings) -> None:
+    """Raise ``ValueError`` for values that would break searches or imports."""
+    if settings.import_mode not in IMPORT_MODES:
+        raise ValueError(f"Import mode must be one of: {', '.join(IMPORT_MODES)}.")
     for key in EDITABLE_KEYS:
-        if key not in payload:
-            continue
-        value = payload[key]
-        text = "true" if value is True else "false" if value is False else str(value)
+        value = getattr(settings, key)
+        if isinstance(value, int) and value < 0:
+            raise ValueError(f"{key.replace('_', ' ').capitalize()} cannot be negative.")
+    sample = dict.fromkeys(("artist", "album", "year", "track", "title"), "x")
+    try:
+        name = settings.naming_format.format(**sample, ext=".flac")
+    except (KeyError, IndexError, ValueError, AttributeError) as exc:
+        raise ValueError("The naming format has an unknown placeholder.") from exc
+    if not name.endswith(".flac") or "{title}" not in settings.naming_format:
+        raise ValueError("The naming format needs {title} and must end with {ext}.")
+    if name.startswith("/") or ".." in name.split("/"):
+        raise ValueError("The naming format must stay inside the music folder.")
+
+
+def update_settings(db: Session, payload: dict) -> dict:
+    """Save changed settings; raises ``ValueError`` when one is not valid."""
+    changes = {key: payload[key] for key in EDITABLE_KEYS if key in payload}
+    try:
+        settings = Settings(**{**get_effective_settings(db).model_dump(), **changes})
+    except ValidationError as exc:
+        field = str(exc.errors()[0]["loc"][0]).replace("_", " ").capitalize()
+        raise ValueError(f"{field} is not a valid value.") from exc
+    check_settings(settings)
+
+    for key in changes:
+        # Booleans are stored as "True" and "False"; ``_coerce`` ignores case.
+        text = str(getattr(settings, key))
         row = db.query(Setting).filter(Setting.key == key).first()
         if row is None:
             db.add(Setting(key=key, value=text))

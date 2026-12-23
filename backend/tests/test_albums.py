@@ -13,9 +13,7 @@ def test_albums_list_and_detail() -> None:
     album = Album(artist_id=artist.id, title="Test Album", album_type="Album", year=2020)
     db.add(album)
     db.flush()
-    db.add(
-        Track(artist_id=artist.id, album_id=album.id, title="Wanted Song", status="wanted")
-    )
+    db.add(Track(artist_id=artist.id, album_id=album.id, title="Wanted Song", status="wanted"))
     db.add(
         Track(
             artist_id=artist.id,

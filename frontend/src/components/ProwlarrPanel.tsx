@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type ProwlarrConfig } from "../api";
+import { errorMessage } from "../messages";
 import { formatDateTime } from "../format";
 import { Alert, Panel } from "./ui";
 
+/** The connection to Prowlarr. */
 export default function ProwlarrPanel({ onSynced }: { onSynced?: () => void }) {
   const [config, setConfig] = useState<ProwlarrConfig | null>(null);
   const [url, setUrl] = useState("");
@@ -19,7 +21,7 @@ export default function ProwlarrPanel({ onSynced }: { onSynced?: () => void }) {
       setUrl(cfg.url);
       setEnabled(cfg.enabled);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     }
   }, []);
 
@@ -40,7 +42,7 @@ export default function ProwlarrPanel({ onSynced }: { onSynced?: () => void }) {
         });
         setConfig(cfg);
         setApiKey("");
-        setMessage("Prowlarr saved and indexers synced.");
+        setMessage(cfg.enabled && !cfg.last_error ? "Saved and synced." : "Saved.");
       } else if (action === "test") {
         const result = await api.testProwlarr();
         setMessage(
@@ -48,14 +50,16 @@ export default function ProwlarrPanel({ onSynced }: { onSynced?: () => void }) {
         );
       } else {
         const result = await api.syncProwlarr();
-        setMessage(
-          `Synced: ${result.added} added, ${result.updated} updated, ${result.removed} removed.`,
-        );
+        // A failed sync is shown from the reloaded settings below.
+        if (result.errors.length === 0)
+          setMessage(
+            `Synced: ${result.added} added, ${result.updated} updated, ${result.removed} removed.`,
+          );
       }
       await load();
       onSynced?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -73,8 +77,8 @@ export default function ProwlarrPanel({ onSynced }: { onSynced?: () => void }) {
             placeholder="http://192.168.1.10:9696"
           />
           <span className="field-hint">
-            The Prowlarr base URL (no /api path). Trackarr mirrors every enabled
-            Prowlarr indexer automatically.
+            The Prowlarr base URL (no /api path). Trackarr mirrors every enabled Prowlarr indexer
+            automatically.
           </span>
         </label>
 
@@ -89,16 +93,17 @@ export default function ProwlarrPanel({ onSynced }: { onSynced?: () => void }) {
         </label>
 
         <label className="field-checkbox">
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => setEnabled(e.target.checked)}
-          />
+          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
           <span className="field-label">Sync Prowlarr indexers</span>
         </label>
 
         <div className="form-actions">
-          <button className="btn" type="button" disabled={busy !== null} onClick={() => run("test")}>
+          <button
+            className="btn"
+            type="button"
+            disabled={busy !== null}
+            onClick={() => run("test")}
+          >
             {busy === "test" ? "Testing…" : "Test"}
           </button>
           <button
@@ -123,9 +128,7 @@ export default function ProwlarrPanel({ onSynced }: { onSynced?: () => void }) {
       {config?.last_synced_at && (
         <p className="field-hint" style={{ marginTop: 10 }}>
           Last synced {formatDateTime(config.last_synced_at)}
-          {config.last_indexer_count != null
-            ? ` · ${config.last_indexer_count} indexers`
-            : ""}
+          {config.last_indexer_count != null ? ` · ${config.last_indexer_count} indexers` : ""}
         </p>
       )}
       {config?.last_error && (

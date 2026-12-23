@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type Download, type Downloads, type DownloadStatus } from "../api";
+import { errorMessage } from "../messages";
 import { useCan } from "../auth";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { AlertIcon, SearchIcon } from "../components/Icons";
+import SeedNotice from "../components/SeedNotice";
 import SortHeader from "../components/SortHeader";
 import { Alert, Empty, PageHeader, Panel } from "../components/ui";
 import {
@@ -156,6 +158,7 @@ function DownloadRow({
   );
 }
 
+/** Live downloads, refreshed every few seconds. */
 export default function DownloadsView() {
   const [data, setData] = useState<Downloads | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -180,7 +183,7 @@ export default function DownloadsView() {
           setError(null);
         } catch (err) {
           if (stopped) return;
-          setError(err instanceof Error ? err.message : String(err));
+          setError(errorMessage(err));
         }
       }
       timer = window.setTimeout(poll, POLL_MS);
@@ -223,7 +226,7 @@ export default function DownloadsView() {
       const { message } = await api.retryDownload(item);
       setNotice(`${songTitle(item)}: ${message}`);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : String(err));
+      setActionError(errorMessage(err));
     } finally {
       setRetrying((prev) => prev.filter((id) => id !== item.id));
     }
@@ -251,7 +254,7 @@ export default function DownloadsView() {
       );
       setNotice(`Removed “${songTitle(item)}” from ${item.client}.`);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : String(err));
+      setActionError(errorMessage(err));
     }
   }
 
@@ -278,6 +281,8 @@ export default function DownloadsView() {
           {item.client}: {item.message}
         </Alert>
       ))}
+
+      <SeedNotice />
 
       {!data && !error && <Panel>Loading…</Panel>}
 
@@ -380,7 +385,8 @@ export default function DownloadsView() {
                     retrying={retrying.includes(item.id)}
                     onRetry={retry}
                     onRemove={(next) => {
-                      setDeleteFiles(true);
+                      // Half a file is useless; a finished one can still be seeded.
+                      setDeleteFiles(!isFinished(next));
                       setRemoving(next);
                     }}
                   />
@@ -401,6 +407,13 @@ export default function DownloadsView() {
           onConfirm={confirmRemove}
           onCancel={cancelRemove}
         >
+          {isFinished(removing) && (
+            <Alert kind="warning">
+              <AlertIcon />
+              Better not. You need this torrent to get more songs from the album. To stop sharing
+              it, stop it in qBittorrent instead.
+            </Alert>
+          )}
           <label className="field-checkbox confirm-option">
             <input
               type="checkbox"

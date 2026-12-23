@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type AlbumSummary } from "../api";
+import { errorMessage } from "../messages";
 import { useCan } from "../auth";
 import AlbumModal from "../components/AlbumModal";
 import ConfirmDialog from "../components/ConfirmDialog";
+import SeedNotice from "../components/SeedNotice";
 import { AlbumIcon, AlertIcon, SearchIcon, TrashIcon } from "../components/Icons";
 import { Alert, Empty, PageHeader, Panel } from "../components/ui";
 
@@ -48,7 +50,7 @@ export default function AlbumsView() {
       setAlbums(await api.albums());
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -68,7 +70,7 @@ export default function AlbumsView() {
       setNotice(`Deleted “${album.title}”.`);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     }
   }
 
@@ -99,6 +101,8 @@ export default function AlbumsView() {
 
       {error && <Alert kind="error">{error}</Alert>}
       {notice && <Alert kind="success">{notice}</Alert>}
+
+      <SeedNotice />
 
       <div className="toolbar">
         <label className="search-input">
@@ -133,11 +137,7 @@ export default function AlbumsView() {
         {filtered.map((album) => {
           return (
             <div className="album-card" key={album.id}>
-              <button
-                className="album-card-main"
-                type="button"
-                onClick={() => setOpenAlbum(album)}
-              >
+              <button className="album-card-main" type="button" onClick={() => setOpenAlbum(album)}>
                 <AlbumCover mbid={album.mbid} title={album.title} />
                 <span className="album-card-info">
                   <span className="album-card-title">{album.title}</span>
@@ -149,18 +149,12 @@ export default function AlbumsView() {
                   </span>
                   <span className="album-card-badges">
                     {album.wanted_count > 0 && (
-                      <span className="badge badge-warning">
-                        {album.wanted_count} wanted
-                      </span>
+                      <span className="badge badge-warning">{album.wanted_count} wanted</span>
                     )}
                     {album.imported_count > 0 && (
-                      <span className="badge badge-ok">
-                        {album.imported_count} imported
-                      </span>
+                      <span className="badge badge-ok">{album.imported_count} imported</span>
                     )}
-                    {album.has_torrent && (
-                      <span className="badge badge-info">more songs</span>
-                    )}
+                    {album.has_torrent && <span className="badge badge-info">more songs</span>}
                     {album.wanted_count === 0 &&
                       album.imported_count === 0 &&
                       !album.has_torrent && <span className="badge">no tracks</span>}
@@ -191,9 +185,7 @@ export default function AlbumsView() {
           } and its ${pendingDelete.track_count} ${
             pendingDelete.track_count === 1 ? "track" : "tracks"
           } from Trackarr?`}
-          confirmLabel={
-            pendingDelete.track_count > 0 ? "Delete album and files" : "Delete album"
-          }
+          confirmLabel={pendingDelete.track_count > 0 ? "Delete album and files" : "Delete album"}
           onConfirm={confirmDelete}
           onCancel={cancelDelete}
         >
@@ -213,9 +205,7 @@ export default function AlbumsView() {
         </ConfirmDialog>
       )}
 
-      {openAlbum && (
-        <AlbumModal album={openAlbum} onClose={closeAlbum} onChanged={load} />
-      )}
+      {openAlbum && <AlbumModal album={openAlbum} onClose={closeAlbum} onChanged={load} />}
     </>
   );
 }

@@ -60,9 +60,7 @@ def select_track_file(
     normalized_title = normalize(title)
     if normalized_title:
         # Prefer "Song" over "Song (Live)", and a title over a track number.
-        exact = [
-            item for item in audio if _is_exact_title(Path(item[1]).stem, normalized_title)
-        ]
+        exact = [item for item in audio if _is_exact_title(Path(item[1]).stem, normalized_title)]
         if len(exact) == 1:
             return exact[0][0]
         audio = exact or audio

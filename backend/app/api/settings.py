@@ -1,3 +1,5 @@
+"""Settings and download profiles."""
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -18,12 +20,8 @@ def get_settings(db: Session = Depends(get_db)) -> dict:
 def list_qualities() -> dict:
     """Audio qualities and preset profiles offered by the Profiles page."""
     return {
-        "groups": [
-            {"name": name, "qualities": qualities} for name, qualities in QUALITY_GROUPS
-        ],
-        "presets": [
-            {"name": name, "qualities": qualities} for name, qualities in PRESETS.items()
-        ],
+        "groups": [{"name": name, "qualities": qualities} for name, qualities in QUALITY_GROUPS],
+        "presets": [{"name": name, "qualities": qualities} for name, qualities in PRESETS.items()],
     }
 
 
@@ -34,6 +32,9 @@ def update_settings(payload: dict, db: Session = Depends(get_db)) -> dict:
         raw = str(payload["allowed_qualities"] or ",")
         if not parse_allowed(raw):
             raise HTTPException(status_code=422, detail="Allow at least one audio quality.")
-    saved = service.update_settings(db, payload)
+    try:
+        saved = service.update_settings(db, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     scheduler.apply_intervals(service.get_effective_settings(db))
     return saved

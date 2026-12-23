@@ -5,7 +5,7 @@ import logging
 from sqlalchemy.orm import Session
 
 from app.db.models import DownloadClient
-from app.services.download_clients import DownloadClientError, build_client
+from app.services.download_clients import build_client
 
 logger = logging.getLogger(__name__)
 
@@ -40,12 +40,17 @@ def delete_client(db: Session, client: DownloadClient) -> None:
 
 
 def test_client(client: DownloadClient) -> dict:
-    try:
-        return build_client(client).test()
-    except DownloadClientError as exc:
-        raise exc
+    """Connect to a client; raises ``DownloadClientError`` when that fails."""
+    return build_client(client).test()
 
 
-def test_client_config(data: dict) -> dict:
-    """Test an unsaved download client configuration supplied by the user."""
+def test_client_config(data: dict, saved: DownloadClient | None = None) -> dict:
+    """Test a form before it is saved.
+
+    When editing, the browser does not know the ``saved`` password and API key,
+    so it leaves them empty.
+    """
+    if saved is not None:
+        for secret in ("password", "api_key"):
+            data[secret] = data.get(secret) or getattr(saved, secret)
     return test_client(DownloadClient(**data))

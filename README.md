@@ -55,7 +55,7 @@ Sign in with:
 - **Username:** `admin`
 - **Password:** `trackarr`
 
-You're asked to choose your own username and password right away.
+You're asked for your name and your own username and password right away.
 
 Trackarr creates three folders:
 
@@ -93,8 +93,13 @@ Trackarr creates three folders:
   They're listed once you've downloaded something from that album's torrent.
 - **Check progress:** open **Downloads**. Group by artist or album, cancel a download, or
   click **Try another** if one is stuck.
+- **Change your name or password:** click your name at the bottom of the menu.
 - **Clean up:** **Settings → Maintenance** fixes album details and removes songs that never
   downloaded.
+
+> [!IMPORTANT]
+> **Never delete your torrents from qBittorrent.** Trackarr uses them to get you more songs from
+> the same album. If you don't want one seeding, just stop it. But don't be a dick: seed!
 
 ## Add other people
 
@@ -120,7 +125,8 @@ choose their own login the first time they sign in. Everyone shares the same lib
 | You forgot your password | Ask an admin to reset it. If you're the only admin, run `docker exec trackarr python -m app.reset_admin`. |
 | Song search is slow or fails | MusicBrainz, the free music database, is busy. Wait a moment and try again. |
 
-Still stuck? [Open an issue](https://github.com/Daeshan-B/trackarr/issues).
+Still stuck? [Open an issue](https://github.com/Daeshan-B/trackarr/issues). Want to help? See
+[CONTRIBUTING](CONTRIBUTING.md).
 
 ## Update
 

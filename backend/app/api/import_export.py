@@ -1,3 +1,5 @@
+"""Importing song lists and exporting the library."""
+
 import csv
 import io
 
@@ -32,8 +34,8 @@ def _row_to_dict(row: lists.ImportRow) -> dict:
     }
 
 
-async def _read_upload(file: UploadFile) -> list:
-    content = await file.read()
+def _read_upload(file: UploadFile) -> list:
+    content = file.file.read()
     try:
         return lists.parse_upload(file.filename, content)
     except ValueError as exc:
@@ -41,8 +43,8 @@ async def _read_upload(file: UploadFile) -> list:
 
 
 @router.post("/import/preview", dependencies=[can_request])
-async def preview_import(file: UploadFile = File(...)) -> dict:
-    raw = await _read_upload(file)
+def preview_import(file: UploadFile = File(...)) -> dict:
+    raw = _read_upload(file)
     result = lists.convert(raw)
     return {
         "rows": [_row_to_dict(row) for row in result.rows],
@@ -54,9 +56,11 @@ async def preview_import(file: UploadFile = File(...)) -> dict:
     }
 
 
+# Not ``async``: looking songs up takes seconds each, which would block the whole
+# app on the event loop. FastAPI runs plain functions on a worker thread.
 @router.post("/import", dependencies=[can_request])
-async def run_import(file: UploadFile = File(...), db: Session = Depends(get_db)) -> dict:
-    raw = await _read_upload(file)
+def run_import(file: UploadFile = File(...), db: Session = Depends(get_db)) -> dict:
+    raw = _read_upload(file)
     result = lists.convert(raw)
     stats = lists.import_rows(db, result.rows)
     return {

@@ -1,3 +1,5 @@
+"""Artists in the library."""
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 

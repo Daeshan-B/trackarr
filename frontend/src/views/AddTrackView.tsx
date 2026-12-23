@@ -6,10 +6,12 @@ import {
   type ReleaseDetail,
   type ReleaseOption,
 } from "../api";
+import { errorMessage } from "../messages";
 import { Alert, Empty, PageHeader, Panel } from "../components/ui";
 import { MusicIcon, SearchIcon } from "../components/Icons";
 
-function formatDuration(ms: number | null): string {
+/** A song's length as minutes and seconds. */
+function formatLength(ms: number | null): string {
   if (!ms) return "";
   const totalSeconds = Math.round(ms / 1000);
   const minutes = Math.floor(totalSeconds / 60);
@@ -23,15 +25,7 @@ function coverUrl(mbid: string | null, size: number): string | null {
   return `https://coverartarchive.org/release/${mbid}/front-${thumb}`;
 }
 
-function CoverArt({
-  mbid,
-  size = 56,
-  alt,
-}: {
-  mbid: string | null;
-  size?: number;
-  alt: string;
-}) {
+function CoverArt({ mbid, size = 56, alt }: { mbid: string | null; size?: number; alt: string }) {
   const [failed, setFailed] = useState(false);
   const url = coverUrl(mbid, size);
   if (!url || failed) {
@@ -54,6 +48,7 @@ function CoverArt({
   );
 }
 
+/** Searches MusicBrainz and adds the chosen version of a song. */
 export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => void }) {
   const [artist, setArtist] = useState("");
   const [title, setTitle] = useState("");
@@ -86,7 +81,7 @@ export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => v
     try {
       setResults(await api.searchRecordings(artist.trim(), title.trim()));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setSearching(false);
     }
@@ -106,7 +101,7 @@ export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => v
       const detail = await api.recording(recording.id);
       setDetails((prev) => ({ ...prev, [recording.id]: detail }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     }
   }
 
@@ -139,16 +134,12 @@ export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => v
             : `${addedMessage} ${outcome.message}`,
         );
       } catch (err) {
-        setNotice(
-          `${addedMessage} Auto-search failed: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
-        );
+        setNotice(`${addedMessage} Auto-search failed: ${errorMessage(err)}`);
       } finally {
         setPendingSearch(false);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setAddingKey(null);
     }
@@ -191,13 +182,11 @@ export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => v
             checked={autoSearch}
             onChange={(e) => setAutoSearch(e.target.checked)}
           />
-          <span className="field-label">
-            Auto search &amp; grab the best release after adding
-          </span>
+          <span className="field-label">Auto search &amp; grab the best release after adding</span>
         </label>
         <p className="field-hint">
-          Uses your preferred language, singles, format and seeder settings to
-          choose automatically. Turn this off to add without searching.
+          Uses your preferred language, singles, format and seeder settings to choose automatically.
+          Turn this off to add without searching.
         </p>
       </Panel>
 
@@ -223,19 +212,15 @@ export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => v
                   <CoverArt mbid={coverMbid} size={64} alt={recording.title ?? "cover"} />
                   <span className="result-body">
                     <span className="result-title">{recording.title ?? "Untitled"}</span>
-                    <span className="result-artist">
-                      {recording.artist ?? "Unknown Artist"}
-                    </span>
+                    <span className="result-artist">{recording.artist ?? "Unknown Artist"}</span>
                     {recording.disambiguation && (
-                      <span className="result-disambiguation">
-                        {recording.disambiguation}
-                      </span>
+                      <span className="result-disambiguation">{recording.disambiguation}</span>
                     )}
                     <span className="result-meta">
                       {releases[0]?.title && `${releases[0].title} · `}
                       {recording.first_release_date ?? "—"}
-                      {formatDuration(recording.length_ms) &&
-                        ` · ${formatDuration(recording.length_ms)}`}
+                      {formatLength(recording.length_ms) &&
+                        ` · ${formatLength(recording.length_ms)}`}
                       {recording.isrcs.length > 0 && ` · ISRC ${recording.isrcs[0]}`}
                       {releases.length > 1 && ` · ${releases.length} releases`}
                     </span>
@@ -245,9 +230,7 @@ export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => v
 
                 {openId === recording.id && (
                   <div className="result-detail">
-                    {!detail && releases.length === 0 && (
-                      <p className="muted">Loading releases…</p>
-                    )}
+                    {!detail && releases.length === 0 && <p className="muted">Loading releases…</p>}
                     {detail && releases.length === 0 && (
                       <p className="muted">No releases found for this recording.</p>
                     )}
@@ -327,7 +310,7 @@ function ReleaseRow({
     try {
       setDetail(await api.release(release.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -366,13 +349,7 @@ function ReleaseRow({
   );
 }
 
-function ReleaseDetails({
-  detail,
-  recordingId,
-}: {
-  detail: ReleaseDetail;
-  recordingId: string;
-}) {
+function ReleaseDetails({ detail, recordingId }: { detail: ReleaseDetail; recordingId: string }) {
   const facts: Array<[string, string | null | undefined]> = [
     ["Date", detail.date],
     ["Country", detail.country],
@@ -415,7 +392,7 @@ function ReleaseDetails({
                   >
                     <span className="track-pos">{track.position}</span>
                     <span className="track-title">{track.title}</span>
-                    <span className="track-len">{formatDuration(track.length_ms)}</span>
+                    <span className="track-len">{formatLength(track.length_ms)}</span>
                   </li>
                 ))}
               </ol>

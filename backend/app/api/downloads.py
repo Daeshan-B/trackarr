@@ -1,3 +1,5 @@
+"""Live downloads: list, remove and replace."""
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -27,9 +29,7 @@ def remove_download(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
-@router.post(
-    "/{client_id}/{item_id}/retry", response_model=RetryResult, dependencies=[can_request]
-)
+@router.post("/{client_id}/{item_id}/retry", response_model=RetryResult, dependencies=[can_request])
 def retry_download(client_id: int, item_id: str, db: Session = Depends(get_db)) -> dict:
     """Look for another release and switch to it when there is one."""
     try:

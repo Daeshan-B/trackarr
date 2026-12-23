@@ -1,3 +1,8 @@
+"""Database tables.
+
+Changing a table also needs a migration in ``backend/alembic/versions``.
+"""
+
 from datetime import UTC, datetime
 from typing import Optional
 
@@ -28,7 +33,6 @@ class Artist(Base):
     mbid: Mapped[str | None] = mapped_column(String(36), unique=True, nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(512), index=True)
     sort_name: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    monitored: Mapped[bool] = mapped_column(Boolean, default=True)
     metadata_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
@@ -68,7 +72,7 @@ class Album(Base):
 
     @property
     def wanted_count(self) -> int:
-        return sum(1 for track in self.tracks if track.status in ("wanted", "monitored"))
+        return sum(1 for track in self.tracks if track.status == "wanted")
 
     @property
     def imported_count(self) -> int:
@@ -100,6 +104,8 @@ class AlbumTorrent(Base):
 
 
 class Track(Base):
+    """A song in the library, whether or not it has been downloaded."""
+
     __tablename__ = "tracks"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -111,11 +117,13 @@ class Track(Base):
     track_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     disc_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     isrc: Mapped[str | None] = mapped_column(String(12), nullable=True, index=True)
-    # wanted | monitored | imported | skipped
+    # wanted | imported | skipped
     status: Mapped[str] = mapped_column(String(16), default="wanted", index=True)
     file_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     file_format: Mapped[str | None] = mapped_column(String(16), nullable=True)
     bitrate: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Extra facts: "length_ms", "release_mbid", "studio_albums" (names to search
+    # for) and "torrent_file" ({"hash", "name"} of the song's file in a torrent).
     metadata_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     added_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     last_searched_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -148,9 +156,8 @@ class Indexer(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
-    releases: Mapped[list["Release"]] = relationship(
-        back_populates="indexer", cascade="all, delete-orphan"
-    )
+    # No cascade: a download keeps its record when its indexer is removed.
+    releases: Mapped[list["Release"]] = relationship(back_populates="indexer")
 
 
 class DownloadClient(Base):
@@ -176,11 +183,15 @@ class DownloadClient(Base):
 
 
 class Release(Base):
+    """A torrent or NZB found for a track, and its download once grabbed."""
+
     __tablename__ = "releases"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     track_id: Mapped[int] = mapped_column(ForeignKey("tracks.id"), index=True)
-    indexer_id: Mapped[int] = mapped_column(ForeignKey("indexers.id"), index=True)
+    indexer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("indexers.id"), nullable=True, index=True
+    )
     title: Mapped[str] = mapped_column(Text)
     guid: Mapped[str | None] = mapped_column(Text, nullable=True)
     info_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -200,10 +211,12 @@ class Release(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     track: Mapped["Track"] = relationship(back_populates="releases")
-    indexer: Mapped["Indexer"] = relationship(back_populates="releases")
+    indexer: Mapped[Optional["Indexer"]] = relationship(back_populates="releases")
 
 
 class Setting(Base):
+    """A setting changed in the app; overrides the default in ``core/config.py``."""
+
     __tablename__ = "settings"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -212,6 +225,8 @@ class Setting(Base):
 
 
 class History(Base):
+    """What Trackarr did, shown on the Activity page."""
+
     __tablename__ = "history"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -241,7 +256,9 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # For signing in. ``display_name`` is what the app calls the person.
     username: Mapped[str] = mapped_column(String(64), unique=True)
+    display_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     password_hash: Mapped[str] = mapped_column(Text)
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     # Names from app.services.users.PERMISSIONS; admins can do everything.

@@ -1,4 +1,4 @@
-from app.db.models import Indexer
+from app.db.models import Artist, Indexer, Release, Track
 from app.db.session import SessionLocal
 from app.services import prowlarr
 
@@ -87,3 +87,25 @@ def test_test_connection_counts_enabled(monkeypatch) -> None:
         ],
     )
     assert prowlarr.test_connection(config) == {"indexers": 2, "enabled": 1}
+
+
+def test_removed_indexer_keeps_active_downloads(monkeypatch) -> None:
+    db = SessionLocal()
+    config = _config(db)
+    config.url, config.api_key = "http://p", "k"
+    artist = Artist(name="A")
+    indexer = Indexer(name="Gone", url="http://x/1/api", prowlarr_id=1)
+    db.add_all([artist, indexer])
+    db.flush()
+    track = Track(artist_id=artist.id, title="Song", status="wanted")
+    db.add(track)
+    db.flush()
+    for title, download_id in (("grabbed", "h1"), ("only found", None)):
+        db.add(
+            Release(track_id=track.id, indexer_id=indexer.id, title=title, download_id=download_id)
+        )
+    db.commit()
+    monkeypatch.setattr(prowlarr, "fetch_indexers", lambda base_url, api_key: [])
+    assert prowlarr.sync(db, config)["removed"] == 1
+    release = db.query(Release).one()
+    assert (release.title, release.indexer_id) == ("grabbed", None)

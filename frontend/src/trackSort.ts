@@ -1,3 +1,5 @@
+/** Sorting for the Tracks page. */
+
 import type { Track } from "./api";
 import type { SortDir } from "./components/SortHeader";
 

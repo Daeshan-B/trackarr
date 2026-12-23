@@ -1,3 +1,5 @@
+import base64
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -5,9 +7,11 @@ import app.services.downloads as downloads
 from app.db.models import DownloadClient
 from app.db.session import SessionLocal
 from app.main import app
+from app.services import clients
 from app.services.download_clients.qbittorrent import (
     QbittorrentClient,
     _add_accepted,
+    _magnet_hash,
 )
 from app.services.download_clients.sabnzbd import SabnzbdClient
 
@@ -159,16 +163,14 @@ def test_qbittorrent_add_receipts() -> None:
     assert _add_accepted(
         FakeResponse(
             200,
-            '{"added_torrent_ids":["h2"],"failure_count":0,'
-            '"pending_count":0,"success_count":1}',
+            '{"added_torrent_ids":["h2"],"failure_count":0,"pending_count":0,"success_count":1}',
         )
     )[0]
     # 202 with a pending count means accepted but still fetching metadata.
     assert _add_accepted(
         FakeResponse(
             202,
-            '{"added_torrent_ids":[],"failure_count":0,'
-            '"pending_count":1,"success_count":0}',
+            '{"added_torrent_ids":[],"failure_count":0,"pending_count":1,"success_count":0}',
         )
     )[0]
     # 409 (all failed) and an all-zero receipt are rejections.
@@ -176,8 +178,7 @@ def test_qbittorrent_add_receipts() -> None:
     assert not _add_accepted(
         FakeResponse(
             200,
-            '{"added_torrent_ids":[],"failure_count":3,'
-            '"pending_count":0,"success_count":0}',
+            '{"added_torrent_ids":[],"failure_count":3,"pending_count":0,"success_count":0}',
         )
     )[0]
     # Legacy responses still work.
@@ -201,8 +202,65 @@ def test_qbittorrent_add_pending_returns_magnet_hash() -> None:
             return super().post(path, data=data, **kwargs)
 
     impl._http = PendingHttp()
-    magnet = "magnet:?xt=urn:btih:ABCDEF1234&dn=Album"
-    assert impl.add_url(magnet, category="trackarr") == "abcdef1234"
+    info_hash = "ABCDEF1234" * 4
+    magnet = f"magnet:?xt=urn:btih:{info_hash}&dn=Album"
+    assert impl.add_url(magnet, category="trackarr") == info_hash.lower()
+
+
+def test_magnet_hash_formats() -> None:
+    info_hash = "a88fda5954e89178c372716a6a78b8180ed4dad3"
+    short = base64.b32encode(bytes.fromhex(info_hash)).decode()
+    assert _magnet_hash(f"magnet:?xt=urn:btih:{info_hash.upper()}&dn=x") == info_hash
+    assert _magnet_hash(f"magnet:?xt=urn:btih:{short}") == info_hash
+    assert _magnet_hash("magnet:?xt=urn:btih:abc123") == ""
+    assert _magnet_hash("http://example.com/file.torrent") == ""
+
+
+def test_expired_session_signs_in_again() -> None:
+    impl = QbittorrentClient(_client())
+    replies = [FakeResponse(403), FakeResponse(200, "Ok."), FakeResponse(200)]
+    paths = []
+
+    class Http:
+        def post(self, path, **kwargs):
+            paths.append(path)
+            return replies.pop(0)
+
+    impl._http = Http()
+    impl._authenticated = True
+    impl.remove("h1", delete_files=False)
+    assert paths == ["/api/v2/torrents/delete", "/api/v2/auth/login", "/api/v2/torrents/delete"]
+
+
+def test_torrents_being_moved_are_not_complete_yet() -> None:
+    impl = QbittorrentClient(_client(api_key="k"))
+    impl._http = FakeQbitHttp()
+    impl._http.torrents[0]["state"] = "moving"
+    assert impl.completed_items() == []
+
+
+def test_testing_an_edited_client_uses_the_saved_password(monkeypatch) -> None:
+    tried = []
+
+    class Impl:
+        def __init__(self, client):
+            tried.append((client.host, client.password))
+
+        def test(self):
+            return {"version": "5"}
+
+    monkeypatch.setattr(clients, "build_client", Impl)
+    db = SessionLocal()
+    db.add(_client())
+    db.commit()
+    client_id = db.query(DownloadClient).one().id
+    form = {"type": "qbittorrent", "name": "Qbit", "host": "elsewhere"}
+    url = "/api/v1/download-clients/test"
+    with TestClient(app) as http:
+        http.post(url, params={"client_id": client_id}, json=form)
+        http.post(url, params={"client_id": client_id}, json={**form, "password": "new"})
+        http.post(url, json=form)
+    assert tried == [("elsewhere", "pass"), ("elsewhere", "new"), ("elsewhere", None)]
 
 
 def test_sabnzbd_test_add_and_completed() -> None:

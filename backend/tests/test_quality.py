@@ -83,14 +83,16 @@ def test_search_falls_through_when_album_hits_are_excluded() -> None:
 
     found = indexer_service._search_indexer(
         Client(),
-        [
-            ("Radiohead OK Computer", "album", "OK Computer"),
-            ("Radiohead Karma Police", "track", ""),
-        ],
-        [],
-        "Karma Police",
-        "Radiohead",
-        {"FLAC"},
+        indexer_service.SearchTerms(
+            title="Karma Police",
+            artist="Radiohead",
+            attempts=[
+                ("Radiohead OK Computer", "album", "OK Computer"),
+                ("Radiohead Karma Police", "track", ""),
+            ],
+            categories=[],
+            allowed={"FLAC"},
+        ),
     )
     assert [item["title"] for item in found] == ["Radiohead - Karma Police [FLAC]"]
 

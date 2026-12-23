@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type Permission, type User, type UserForm } from "../api";
-import { PERMISSIONS, useUser } from "../auth";
+import { errorMessage } from "../messages";
+import { PERMISSIONS, nameOf, useUser } from "../auth";
 import { formatDateTime } from "../format";
 import ConfirmDialog from "./ConfirmDialog";
 import { PlusIcon } from "./Icons";
@@ -8,6 +9,7 @@ import { Alert, Panel } from "./ui";
 
 const EMPTY: UserForm = {
   username: "",
+  display_name: "",
   password: "",
   is_admin: false,
   permissions: ["request"],
@@ -21,6 +23,7 @@ function access(user: User): string {
   return labels.join(", ") || "View only";
 }
 
+/** Adds, edits and deletes accounts. */
 export default function UsersPanel({ onSelfChanged }: { onSelfChanged: (user: User) => void }) {
   const me = useUser();
   const [users, setUsers] = useState<User[] | null>(null);
@@ -35,7 +38,7 @@ export default function UsersPanel({ onSelfChanged }: { onSelfChanged: (user: Us
     try {
       setUsers(await api.users());
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     }
   }, []);
   const cancelDelete = useCallback(() => setDeleting(null), []);
@@ -71,13 +74,13 @@ export default function UsersPanel({ onSelfChanged }: { onSelfChanged: (user: Us
       setForm(null);
       setNotice(
         id
-          ? `Saved ${saved.username}.`
-          : `Created ${saved.username}. They choose their own login the first time they sign in.`,
+          ? `Saved ${nameOf(saved)}.`
+          : `Created ${nameOf(saved)}. They choose their own login the first time they sign in.`,
       );
       if (saved.id === me.id) onSelfChanged(saved);
       else await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -91,11 +94,11 @@ export default function UsersPanel({ onSelfChanged }: { onSelfChanged: (user: Us
     setNotice(null);
     try {
       await api.deleteUser(user.id);
-      setNotice(`Deleted ${user.username}.`);
+      setNotice(`Deleted ${nameOf(user)}.`);
       if (form?.id === user.id) setForm(null);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     }
   }
 
@@ -117,6 +120,17 @@ export default function UsersPanel({ onSelfChanged }: { onSelfChanged: (user: Us
                 required
                 value={form.username}
                 onChange={(event) => setForm({ ...form, username: event.target.value })}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">Display name (optional)</span>
+              <input
+                type="text"
+                autoComplete="off"
+                maxLength={64}
+                placeholder="First name"
+                value={form.display_name}
+                onChange={(event) => setForm({ ...form, display_name: event.target.value })}
               />
             </label>
             {form.id !== me.id && (
@@ -187,6 +201,7 @@ export default function UsersPanel({ onSelfChanged }: { onSelfChanged: (user: Us
           <table className="table">
             <thead>
               <tr>
+                <th>Name</th>
                 <th>Username</th>
                 <th>Access</th>
                 <th>Last sign-in</th>
@@ -197,9 +212,10 @@ export default function UsersPanel({ onSelfChanged }: { onSelfChanged: (user: Us
               {users?.map((user) => (
                 <tr key={user.id}>
                   <td>
-                    {user.username}
+                    {nameOf(user)}
                     {user.id === me.id && <span className="muted"> (you)</span>}
                   </td>
+                  <td className="muted">{user.username}</td>
                   <td>{access(user)}</td>
                   <td className="muted">
                     {user.last_login_at ? formatDateTime(user.last_login_at) : "Never"}
@@ -213,6 +229,7 @@ export default function UsersPanel({ onSelfChanged }: { onSelfChanged: (user: Us
                           open({
                             id: user.id,
                             username: user.username,
+                            display_name: user.display_name ?? "",
                             password: "",
                             is_admin: user.is_admin,
                             permissions: user.permissions,
@@ -241,7 +258,7 @@ export default function UsersPanel({ onSelfChanged }: { onSelfChanged: (user: Us
       {deleting && (
         <ConfirmDialog
           title="Delete user"
-          message={`Delete ${deleting.username}? They are signed out right away. The library stays as it is.`}
+          message={`Delete ${nameOf(deleting)}? They are signed out right away. The library stays as it is.`}
           confirmLabel="Delete user"
           onConfirm={confirmDelete}
           onCancel={cancelDelete}

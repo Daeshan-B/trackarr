@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from sqlalchemy.orm import Session
 
 from app.core.text import normalize
+from app.db.models import Track
 from app.services import library, musicbrainz
 
 logger = logging.getLogger(__name__)
@@ -40,7 +41,6 @@ class ImportRow:
     title: str
     album: str | None = None
     year: int | None = None
-    source_index: int = 0
 
 
 @dataclass
@@ -60,6 +60,7 @@ def clean_text(value) -> str:
 
 
 def _lookup(row: dict, keys: list[str]) -> str | None:
+    """The first filled-in column among several possible names for it."""
     normalized = {str(key).strip().lower(): value for key, value in row.items()}
     for key in keys:
         value = normalized.get(key)
@@ -72,13 +73,10 @@ def _lookup(row: dict, keys: list[str]) -> str | None:
 
 
 def _split_combined(text: str) -> tuple[str | None, str | None]:
+    """Split ``Artist - Title``; without a dash it is all title."""
     parts = re.split(r"\s[-–—]\s", text, maxsplit=1)
     if len(parts) == 2 and parts[0].strip() and parts[1].strip():
         return parts[0].strip(), parts[1].strip()
-    if " - " in text:
-        left, right = text.split(" - ", 1)
-        if left.strip() and right.strip():
-            return left.strip(), right.strip()
     return None, text.strip()
 
 
@@ -97,9 +95,8 @@ def convert(raw_rows: list, sort: bool = True) -> ConvertResult:
     invalid = 0
     duplicates = 0
 
-    for index, raw in enumerate(raw_rows):
-        if isinstance(raw, str):
-            raw = {"combined": raw}
+    for index, entry in enumerate(raw_rows):
+        raw = {"combined": entry} if isinstance(entry, str) else entry
         if not isinstance(raw, dict):
             invalid += 1
             errors.append(f"Row {index + 1}: expected an object, got {type(raw).__name__}")
@@ -127,7 +124,7 @@ def convert(raw_rows: list, sort: bool = True) -> ConvertResult:
             duplicates += 1
             continue
         seen.add(key)
-        rows.append(ImportRow(artist, title, album, year, index))
+        rows.append(ImportRow(artist, title, album, year))
 
     if sort:
         rows.sort(
@@ -177,6 +174,7 @@ def parse_upload(filename: str | None, content: bytes) -> list:
 
 
 def pick_best(results: list[dict], row: ImportRow) -> dict:
+    """Prefer the recording that is on the album named in the list."""
     if row.album:
         target = normalize(row.album)
         for result in results:
@@ -187,6 +185,7 @@ def pick_best(results: list[dict], row: ImportRow) -> dict:
 
 
 def choose_release_mbid(recording: dict, row: ImportRow) -> str | None:
+    """The album from the list, otherwise the first official release."""
     options = musicbrainz.release_options(recording)
     if not options:
         return None
@@ -225,7 +224,7 @@ def import_rows(db: Session, rows: list[ImportRow]) -> dict:
                 stats["added"] += 1
             else:
                 stats["existing"] += 1
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             db.rollback()
             stats["failed"] += 1
             stats["errors"].append(f"{row.artist} - {row.title}: {exc}")
@@ -235,19 +234,17 @@ def import_rows(db: Session, rows: list[ImportRow]) -> dict:
 
 def export_tracks(db: Session) -> list[dict]:
     """Return every track as a flat dictionary (used for JSON/CSV export)."""
-    tracks = db.query(library.Track).all()
-    rows = []
-    for track in tracks:
-        rows.append(
-            {
-                "artist": track.artist.name if track.artist else "",
-                "title": track.title,
-                "album": track.album.title if track.album else "",
-                "year": track.album.year if track.album else "",
-                "track_number": track.track_number or "",
-                "status": track.status,
-                "file_path": track.file_path or "",
-                "mbid": track.mbid or "",
-            }
-        )
-    return rows
+    tracks = db.query(Track).all()
+    return [
+        {
+            "artist": track.artist.name if track.artist else "",
+            "title": track.title,
+            "album": track.album.title if track.album else "",
+            "year": track.album.year if track.album else "",
+            "track_number": track.track_number or "",
+            "status": track.status,
+            "file_path": track.file_path or "",
+            "mbid": track.mbid or "",
+        }
+        for track in tracks
+    ]

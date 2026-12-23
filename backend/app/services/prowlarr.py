@@ -6,6 +6,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app.db.models import Indexer, ProwlarrConfig, utcnow
+from app.services.indexers import remove_indexer
 
 logger = logging.getLogger(__name__)
 
@@ -15,6 +16,7 @@ class ProwlarrError(Exception):
 
 
 def get_config(db: Session) -> ProwlarrConfig:
+    """The single settings row, created on first use."""
     config = db.get(ProwlarrConfig, 1)
     if config is None:
         config = ProwlarrConfig(id=1)
@@ -37,6 +39,7 @@ def update_config(db: Session, data: dict) -> ProwlarrConfig:
 
 
 def fetch_indexers(base_url: str, api_key: str | None) -> list[dict]:
+    """Ask Prowlarr for its indexers, enabled or not."""
     base = (base_url or "").rstrip("/")
     headers = {"X-Api-Key": api_key} if api_key else {}
     try:
@@ -46,7 +49,7 @@ def fetch_indexers(base_url: str, api_key: str | None) -> list[dict]:
             timeout=30.0,
             follow_redirects=True,
         )
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, httpx.InvalidURL) as exc:
         raise ProwlarrError(f"Prowlarr request failed: {exc}") from exc
     if response.status_code != 200:
         raise ProwlarrError(f"Prowlarr returned HTTP {response.status_code}")
@@ -115,7 +118,7 @@ def sync(db: Session, config: ProwlarrConfig) -> dict:
 
     for indexer in db.query(Indexer).filter(Indexer.prowlarr_id.isnot(None)).all():
         if indexer.prowlarr_id not in seen:
-            db.delete(indexer)
+            remove_indexer(db, indexer)
             stats["removed"] += 1
 
     config.last_synced_at = utcnow()

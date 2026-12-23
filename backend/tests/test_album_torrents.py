@@ -197,9 +197,7 @@ def test_import_handles_every_requested_song(qbit, tmp_path: Path, monkeypatch) 
     _grab(db)
     with TestClient(app) as client:
         torrent = _open_album(client)["saved_torrents"][0]
-        client.post(
-            f"/api/v1/albums/torrents/{torrent['id']}/request", json={"files": [FILES[1]]}
-        )
+        client.post(f"/api/v1/albums/torrents/{torrent['id']}/request", json={"files": [FILES[1]]})
 
     imported = []
 

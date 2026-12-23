@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type AlbumDetail, type AlbumSummary, type AlbumTorrent } from "../api";
+import { errorMessage, plural } from "../messages";
 import { useCan } from "../auth";
 import { formatSize } from "../format";
 import { Alert } from "./ui";
+import { useModal } from "../useModal";
 
 const SONG_BADGE = { requested: "badge-info", imported: "badge-imported" };
 
@@ -11,6 +13,7 @@ function position(disc: number | null, track: number | null): string {
   return disc ? `${disc}-${String(track).padStart(2, "0")}` : String(track);
 }
 
+/** An album's songs, including those its saved torrents still offer. */
 export default function AlbumModal({
   album,
   onClose,
@@ -30,7 +33,7 @@ export default function AlbumModal({
     try {
       setDetail(await api.album(album.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     }
   }, [album.id]);
 
@@ -38,18 +41,7 @@ export default function AlbumModal({
     load();
   }, [load]);
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previous;
-    };
-  }, [onClose]);
+  useModal(onClose);
 
   async function requestSongs(torrent: AlbumTorrent, files: string[], key: string) {
     setBusy(key);
@@ -57,11 +49,9 @@ export default function AlbumModal({
     setNotice(null);
     try {
       const { requested } = await api.requestSongs(torrent.id, files);
-      setNotice(
-        `Requested ${requested} ${requested === 1 ? "song" : "songs"}. Follow progress in Downloads.`,
-      );
+      setNotice(`Requested ${plural(requested, "song")}. Follow progress in Downloads.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       await load();
       onChanged();
@@ -182,8 +172,7 @@ export default function AlbumModal({
                 </div>
               )}
               <p className="muted">
-                Once you grab a torrent of this album, all of its songs are listed here to
-                request.
+                Once you grab a torrent of this album, all of its songs are listed here to request.
               </p>
             </>
           )}

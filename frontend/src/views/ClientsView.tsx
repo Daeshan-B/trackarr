@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, type DownloadClient, type DownloadClientTestResult } from "../api";
+import {
+  api,
+  type DownloadClient,
+  type DownloadClientInput,
+  type DownloadClientTestResult,
+} from "../api";
+import { errorMessage } from "../messages";
 import ConfirmDialog from "../components/ConfirmDialog";
-import { Alert, Empty, PageHeader, Panel } from "../components/ui";
+import { Alert, Empty, Panel } from "../components/ui";
 import { PlusIcon } from "../components/Icons";
 
 const EMPTY = {
@@ -18,7 +24,7 @@ const EMPTY = {
   enabled: true,
 };
 
-export default function ClientsView({ embedded = false }: { embedded?: boolean }) {
+export default function ClientsView() {
   const [clients, setClients] = useState<DownloadClient[]>([]);
   const [form, setForm] = useState({ ...EMPTY });
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -38,7 +44,7 @@ export default function ClientsView({ embedded = false }: { embedded?: boolean }
       setClients(await api.clients());
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -51,6 +57,25 @@ export default function ClientsView({ embedded = false }: { embedded?: boolean }
   function resetForm() {
     setForm({ ...EMPTY });
     setEditingId(null);
+    setFormTestMessage(null);
+  }
+
+  function formData(): DownloadClientInput {
+    // Saved secrets are never sent to the browser, so blank means unchanged.
+    const blank = editingId === null ? null : undefined;
+    return {
+      type: form.type,
+      name: form.name,
+      host: form.host,
+      port: form.port ? Number(form.port) : null,
+      base_url: form.base_url || null,
+      username: form.username || null,
+      password: form.password || blank,
+      api_key: form.api_key || blank,
+      category: form.category,
+      remote_path: form.remote_path.trim() || null,
+      enabled: form.enabled,
+    };
   }
 
   async function submit(event: FormEvent) {
@@ -58,20 +83,7 @@ export default function ClientsView({ embedded = false }: { embedded?: boolean }
     setError(null);
     setNotice(null);
     try {
-      const payload = {
-        type: form.type,
-        name: form.name,
-        host: form.host,
-        category: form.category,
-        remote_path: form.remote_path.trim() || null,
-        enabled: form.enabled,
-        port: form.port ? Number(form.port) : null,
-        base_url: form.base_url || null,
-        username: form.username || null,
-        // Saved secrets are never sent to the browser, so blank means unchanged.
-        password: form.password || (editingId === null ? null : undefined),
-        api_key: form.api_key || (editingId === null ? null : undefined),
-      };
+      const payload = formData();
       if (editingId === null) {
         await api.createClient(payload);
         setNotice("Download client added.");
@@ -82,12 +94,13 @@ export default function ClientsView({ embedded = false }: { embedded?: boolean }
       resetForm();
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     }
   }
 
   function edit(client: DownloadClient) {
     setEditingId(client.id);
+    setFormTestMessage(null);
     setForm({
       type: client.type,
       name: client.name,
@@ -103,10 +116,6 @@ export default function ClientsView({ embedded = false }: { embedded?: boolean }
     });
   }
 
-  function remove(client: DownloadClient) {
-    setPendingDelete(client);
-  }
-
   async function confirmDelete() {
     if (!pendingDelete) return;
     const client = pendingDelete;
@@ -115,7 +124,7 @@ export default function ClientsView({ embedded = false }: { embedded?: boolean }
       await api.deleteClient(client.id);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     }
   }
 
@@ -126,7 +135,7 @@ export default function ClientsView({ embedded = false }: { embedded?: boolean }
       const result = await api.testClient(client.id);
       setTestResult((prev) => ({ ...prev, [client.id]: result }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setTestingId(null);
     }
@@ -137,23 +146,12 @@ export default function ClientsView({ embedded = false }: { embedded?: boolean }
     setFormTestOk(null);
     setFormTestMessage(null);
     try {
-      const result = await api.testClientConfig({
-        type: form.type,
-        name: form.name,
-        host: form.host,
-        category: form.category,
-        enabled: form.enabled,
-        port: form.port ? Number(form.port) : null,
-        base_url: form.base_url || null,
-        username: form.username || null,
-        password: form.password || null,
-        api_key: form.api_key || null,
-      });
+      const result = await api.testClientConfig(formData(), editingId);
       setFormTestOk(true);
       setFormTestMessage(`Connected · version ${result.version ?? "unknown"}`);
     } catch (err) {
       setFormTestOk(false);
-      setFormTestMessage(err instanceof Error ? err.message : String(err));
+      setFormTestMessage(errorMessage(err));
     } finally {
       setFormTesting(false);
     }
@@ -161,13 +159,6 @@ export default function ClientsView({ embedded = false }: { embedded?: boolean }
 
   return (
     <>
-      {!embedded && (
-        <PageHeader
-          title="Download Clients"
-          actions={<span className="page-count">{clients.length}</span>}
-        />
-      )}
-
       <Panel title={editingId === null ? "Add Client" : "Edit Client"}>
         <form onSubmit={submit}>
           <div className="form-grid">
@@ -261,8 +252,8 @@ export default function ClientsView({ embedded = false }: { embedded?: boolean }
                 placeholder="/Users/me/Trackarr/downloads"
               />
               <span className="field-hint">
-                Needed when Trackarr runs in Docker and the client does not. Enter the
-                real location of the folder Trackarr sees as /downloads.
+                Needed when Trackarr runs in Docker and the client does not. Enter the real location
+                of the folder Trackarr sees as /downloads.
               </span>
             </label>
             <label className="field-checkbox">
@@ -331,7 +322,7 @@ export default function ClientsView({ embedded = false }: { embedded?: boolean }
                   <button className="btn btn-small" onClick={() => edit(client)}>
                     Edit
                   </button>
-                  <button className="btn btn-small" onClick={() => remove(client)}>
+                  <button className="btn btn-small" onClick={() => setPendingDelete(client)}>
                     Delete
                   </button>
                 </div>

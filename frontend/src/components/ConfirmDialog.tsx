@@ -1,5 +1,7 @@
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { useModal } from "../useModal";
 
+/** Asks before doing something that cannot be undone. */
 export default function ConfirmDialog({
   title,
   message,
@@ -15,18 +17,7 @@ export default function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onCancel();
-    }
-    document.addEventListener("keydown", onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previous;
-    };
-  }, [onCancel]);
+  useModal(onCancel);
 
   return (
     <div className="modal-backdrop" onClick={onCancel}>
@@ -39,12 +30,7 @@ export default function ConfirmDialog({
       >
         <header className="modal-header">
           <h2>{title}</h2>
-          <button
-            type="button"
-            className="modal-close"
-            onClick={onCancel}
-            aria-label="Close"
-          >
+          <button type="button" className="modal-close" onClick={onCancel} aria-label="Close">
             ×
           </button>
         </header>

@@ -52,7 +52,7 @@ class ReleaseOut(BaseModel):
 
     id: int
     track_id: int
-    indexer_id: int
+    indexer_id: int | None = None
     title: str
     guid: str | None = None
     info_hash: str | None = None

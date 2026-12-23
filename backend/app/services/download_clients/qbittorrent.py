@@ -1,3 +1,11 @@
+"""qBittorrent, through its Web API (v4 and v5).
+
+A torrent often holds a whole album while one song is wanted. ``add_url`` adds
+the torrent held and tagged, ``select_track`` switches the other files off once
+the file list is known, and starts it.
+"""
+
+import base64
 import json
 import logging
 import re
@@ -19,8 +27,10 @@ from app.services.download_clients.base import (
 
 logger = logging.getLogger(__name__)
 
-_MAGNET_HASH = re.compile(r"urn:btih:([0-9a-fA-F]+)")
+# A torrent hash is 40 hexadecimal or 32 base32 characters.
+_MAGNET_HASH = re.compile(r"urn:btih:([0-9a-f]{40}|[a-z2-7]{32})(?![0-9a-z])", re.IGNORECASE)
 
+# Marks torrents that are held until a file has been picked.
 _TAG_PREFIX = "trackarr-"
 
 # qBittorrent reports this ETA (100 days) when it cannot estimate one.
@@ -63,7 +73,11 @@ def _as_int(value) -> int:
 
 def _magnet_hash(url: str) -> str:
     match = _MAGNET_HASH.search(url or "")
-    return match.group(1).lower() if match else ""
+    if not match:
+        return ""
+    value = match.group(1)
+    # qBittorrent always reports the hexadecimal form.
+    return value.lower() if len(value) == 40 else base64.b32decode(value.upper()).hex()
 
 
 def _tags(torrent: dict) -> list[str]:
@@ -109,70 +123,75 @@ class QbittorrentClient(DownloadClientBase):
 
     def __init__(self, client: DownloadClient) -> None:
         super().__init__(client)
-        headers = {}
-        if client.api_key:
-            # qBittorrent 5.2+ API keys authenticate every request directly,
-            # so no cookie login is performed.
-            headers["Authorization"] = f"Bearer {client.api_key}"
+        self._username = client.username or ""
+        self._password = client.password or ""
+        # API keys (qBittorrent 5.2+) authenticate each request, without a login.
+        self._uses_api_key = bool(client.api_key)
+        self._authenticated = self._uses_api_key
         self._http = httpx.Client(
             base_url=self.base_url,
             timeout=httpx.Timeout(30.0, connect=5.0),
             follow_redirects=True,
+            # Home servers commonly use self-signed certificates.
             verify=False,
-            headers=headers,
+            headers={"Authorization": f"Bearer {client.api_key}"} if client.api_key else {},
         )
-        self._authenticated = bool(client.api_key)
 
     def _login(self) -> None:
-        if self.client.api_key:
+        response = self._send(
+            "post",
+            "/api/v2/auth/login",
+            data={"username": self._username, "password": self._password},
+        )
+        body = response.text.strip()
+        # qBittorrent 5.2+ replies 204 No Content on success; older versions
+        # reply 200 with the body "Ok.".
+        if response.status_code == 204 or (response.status_code == 200 and body == "Ok."):
+            self._authenticated = True
             return
-        try:
-            response = self._http.post(
-                "/api/v2/auth/login",
-                data={
-                    "username": self.client.username or "",
-                    "password": self.client.password or "",
-                },
+        if response.status_code == 403 and "banned" in body.lower():
+            raise DownloadClientError(
+                "qBittorrent banned this IP after too many failed logins; "
+                "wait for the ban to expire or raise the limit in qBittorrent"
             )
+        raise DownloadClientError(f"qBittorrent login failed (HTTP {response.status_code})")
+
+    def _send(self, method: str, path: str, **kwargs) -> httpx.Response:
+        try:
+            return getattr(self._http, method)(path, **kwargs)
         except httpx.HTTPError as exc:
             raise DownloadClientError(f"qBittorrent connection failed: {exc}") from exc
-        body = response.text.strip()
-        # qBittorrent 5.2+ replies 204 No Content on success (older versions
-        # reply 200 with the body "Ok."); both are accepted here.
-        accepted = response.status_code == 204 or (
-            response.status_code == 200 and body == "Ok."
-        )
-        if not accepted:
-            if response.status_code == 403 and "banned" in body.lower():
-                raise DownloadClientError(
-                    "qBittorrent banned this IP after too many failed logins; "
-                    "wait for the ban to expire or raise the limit in qBittorrent"
-                )
-            raise DownloadClientError(f"qBittorrent login failed (HTTP {response.status_code})")
-        self._authenticated = True
 
-    def _ensure_login(self) -> None:
+    def _request(self, method: str, path: str, **kwargs) -> httpx.Response:
+        """Send a request, signing in first when needed or when the session expired."""
         if not self._authenticated:
             self._login()
-
-    def _get(self, path: str, params: dict | None = None) -> httpx.Response:
-        self._ensure_login()
-        try:
-            response = self._http.get(path, params=params)
-            if response.status_code == 403 and not self.client.api_key:
-                self._authenticated = False
-                self._login()
-                response = self._http.get(path, params=params)
-        except httpx.HTTPError as exc:
-            raise DownloadClientError(f"qBittorrent connection failed: {exc}") from exc
+        response = self._send(method, path, **kwargs)
+        if response.status_code == 403 and not self._uses_api_key:
+            self._authenticated = False
+            self._login()
+            response = self._send(method, path, **kwargs)
         return response
 
-    def _post(self, path: str, **kwargs) -> httpx.Response:
-        self._ensure_login()
+    def _get(self, path: str, params: dict | None = None) -> httpx.Response:
+        return self._request("get", path, params=params)
+
+    def _post(self, path: str, data: dict) -> httpx.Response:
+        return self._request("post", path, data=data)
+
+    def _torrents(self, params: dict | None = None) -> list[dict]:
+        response = self._get("/api/v2/torrents/info", params=params)
+        if response.status_code != 200:
+            raise DownloadClientError(f"qBittorrent returned HTTP {response.status_code}")
         try:
-            return self._http.post(path, **kwargs)
-        except httpx.HTTPError as exc:
-            raise DownloadClientError(f"qBittorrent connection failed: {exc}") from exc
+            return response.json()
+        except ValueError as exc:
+            raise DownloadClientError("qBittorrent returned invalid JSON") from exc
+
+    def _files(self, torrent_hash: str) -> list[dict]:
+        """A torrent's files; empty while a magnet link is still being resolved."""
+        response = self._get("/api/v2/torrents/files", params={"hash": torrent_hash})
+        return response.json() if response.status_code == 200 else []
 
     def test(self) -> dict:
         response = self._get("/api/v2/app/version")
@@ -188,7 +207,7 @@ class QbittorrentClient(DownloadClientBase):
         info_hash: str | None = None,
         selection: TrackSelection | None = None,
     ) -> str:
-        before = {item.get("hash") for item in self._get("/api/v2/torrents/info").json()}
+        before = {item.get("hash") for item in self._torrents()}
         known_hash = (info_hash or "").lower() or _magnet_hash(url)
         if known_hash in before:
             # Another song from this album was grabbed earlier.
@@ -213,10 +232,9 @@ class QbittorrentClient(DownloadClientBase):
         if not accepted:
             raise DownloadClientError(f"qBittorrent rejected the torrent: {body}")
 
-        after = self._get("/api/v2/torrents/info").json()
         new_hashes = [
             item.get("hash")
-            for item in after
+            for item in self._torrents()
             if item.get("hash") not in before and (not tag or tag in _tags(item))
         ]
         if new_hashes:
@@ -227,14 +245,12 @@ class QbittorrentClient(DownloadClientBase):
         if not item_id:
             return None
         key = "tag" if item_id.startswith(_TAG_PREFIX) else "hashes"
-        response = self._get("/api/v2/torrents/info", params={key: item_id})
-        torrents = response.json() if response.status_code == 200 else []
+        torrents = self._torrents({key: item_id})
         if not torrents:
             return None
         torrent_hash = torrents[0].get("hash") or ""
 
-        response = self._get("/api/v2/torrents/files", params={"hash": torrent_hash})
-        files = response.json() if response.status_code == 200 else []
+        files = self._files(torrent_hash)
         if not files:
             return None
 
@@ -259,9 +275,7 @@ class QbittorrentClient(DownloadClientBase):
             if held and extras and len(extras) < len(files):
                 self._set_priority(torrent_hash, extras, 0)
         else:
-            others = [
-                str(item.get("index")) for item in files if item.get("index") != match
-            ]
+            others = [str(item.get("index")) for item in files if item.get("index") != match]
             if held and others:
                 self._set_priority(torrent_hash, others, 0)
             self._set_priority(torrent_hash, [str(match)], 1)
@@ -278,10 +292,8 @@ class QbittorrentClient(DownloadClientBase):
         return torrent_hash
 
     def torrent_details(self, item_id: str) -> TorrentDetails | None:
-        response = self._get("/api/v2/torrents/info", params={"hashes": item_id})
-        torrents = response.json() if response.status_code == 200 else []
-        response = self._get("/api/v2/torrents/files", params={"hash": item_id})
-        files = response.json() if response.status_code == 200 else []
+        torrents = self._torrents({"hashes": item_id})
+        files = self._files(item_id)
         if not torrents or not files:
             return None
         return TorrentDetails(
@@ -324,45 +336,28 @@ class QbittorrentClient(DownloadClientBase):
             )
 
     def completed_items(self, category: str | None = None) -> list[DownloadItem]:
-        params = {"category": category} if category else None
-        response = self._get("/api/v2/torrents/info", params=params)
-        if response.status_code != 200:
-            raise DownloadClientError(f"qBittorrent returned HTTP {response.status_code}")
-
         items: list[DownloadItem] = []
-        for torrent in response.json():
-            try:
-                progress = float(torrent.get("progress") or 0)
-            except (TypeError, ValueError):
-                progress = 0.0
-            if progress < 1.0:
+        for torrent in self._torrents({"category": category} if category else None):
+            # A torrent being checked or moved is not safe to read yet.
+            busy = _STATES.get(torrent.get("state") or "") == "checking"
+            if busy or float(torrent.get("progress") or 0) < 1:
                 continue
             save_path = (torrent.get("save_path") or "").rstrip("/")
             name = torrent.get("name") or ""
-            content_path = torrent.get("content_path") or f"{save_path}/{name}"
             items.append(
                 DownloadItem(
                     id=torrent.get("hash") or "",
                     name=name,
-                    file_path=content_path,
+                    file_path=torrent.get("content_path") or f"{save_path}/{name}",
                     category=torrent.get("category"),
-                    size=int(torrent.get("size") or 0),
+                    size=_as_int(torrent.get("size")),
                 )
             )
         return items
 
     def queue_items(self, category: str | None = None) -> list[QueueItem]:
-        params = {"category": category} if category else None
-        response = self._get("/api/v2/torrents/info", params=params)
-        if response.status_code != 200:
-            raise DownloadClientError(f"qBittorrent returned HTTP {response.status_code}")
-        try:
-            torrents = response.json()
-        except ValueError as exc:
-            raise DownloadClientError("qBittorrent returned invalid JSON") from exc
-
         items: list[QueueItem] = []
-        for torrent in torrents:
+        for torrent in self._torrents({"category": category} if category else None):
             # ``progress`` and ``size`` only cover the files selected for
             # download, so they describe the requested track, not the album.
             progress = float(torrent.get("progress") or 0)

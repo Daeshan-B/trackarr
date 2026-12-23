@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type Artist } from "../api";
+import { errorMessage } from "../messages";
 import { Alert, Empty, PageHeader, Panel } from "../components/ui";
 
 export default function ArtistsView() {
@@ -13,7 +14,7 @@ export default function ArtistsView() {
       setArtists(await api.artists());
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }

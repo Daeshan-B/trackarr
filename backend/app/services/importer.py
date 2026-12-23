@@ -1,121 +1,37 @@
-"""Download import: identify, tag, rename and file tracks into the library."""
+"""Download import: identify, rename, tag and file songs into the library.
+
+``scan_imports`` runs on a schedule. For every finished download it works out
+which file belongs to which wanted track, then ``import_file`` puts that file in
+the music folder.
+"""
 
 import logging
 import os
 import re
 import shutil
-from dataclasses import dataclass
+import threading
 from pathlib import Path
 
 import httpx
-import mutagen
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.quality import AUDIO_EXTENSIONS
-from app.core.text import normalize, sanitize
+from app.core.text import contains_phrase, sanitize
 from app.db.models import History, Release, Track, utcnow
 from app.services import downloads, library
 from app.services import settings as settings_service
-from app.services.download_clients.base import match_track_file
+from app.services.audio_tags import read_audio_info, write_tags
+from app.services.download_clients.base import DownloadItem, match_track_file
 
 logger = logging.getLogger(__name__)
 
-@dataclass
-class AudioInfo:
-    title: str | None
-    artist: str | None
-    album: str | None
-    isrc: str | None
-    recording_id: str | None
-    bitrate: int | None
-    artwork: bytes | None
-
-
-# ---------------------------------------------------------------------------
-# Reading files
-# ---------------------------------------------------------------------------
-
-
-def _stringify(value) -> str | None:
-    if isinstance(value, list):
-        value = value[0] if value else None
-    if value is None:
-        return None
-    text = str(value).strip()
-    return text or None
-
-
-def _tag_value(tags, names: list[str]) -> str | None:
-    for name in names:
-        if name in tags:
-            result = _stringify(tags[name])
-            if result:
-                return result
-
-    def normalize(text: str) -> str:
-        return text.upper().replace("_", "").replace(" ", "").replace("-", "")
-
-    wanted = {normalize(name) for name in names}
-    for key, value in tags.items():
-        key_text = str(key)
-        if key_text.upper().startswith("TXXX:"):
-            key_text = key_text.split(":", 1)[1]
-        if normalize(key_text) in wanted:
-            result = _stringify(value)
-            if result:
-                return result
-    return None
-
-
-def _extract_artwork(audio) -> bytes | None:
-    try:
-        pictures = getattr(audio, "pictures", None)
-        if pictures:
-            return pictures[0].data
-    except Exception:
-        pass
-
-    tags = getattr(audio, "tags", None)
-    if tags:
-        for key in ("APIC:", "APIC"):
-            value = tags.get(key)
-            if isinstance(value, list):
-                value = value[0] if value else None
-            if value is not None and hasattr(value, "data"):
-                return value.data
-        cover = tags.get("covr")
-        if isinstance(cover, list):
-            cover = cover[0] if cover else None
-        if cover is not None:
-            return bytes(cover)
-    return None
-
-
-def read_audio_info(path: Path) -> AudioInfo:
-    try:
-        audio = mutagen.File(str(path))
-    except Exception:
-        return AudioInfo(None, None, None, None, None, None, None)
-    if audio is None:
-        return AudioInfo(None, None, None, None, None, None, None)
-
-    tags = audio.tags or {}
-    bitrate = getattr(audio.info, "bitrate", None)
-    return AudioInfo(
-        title=_tag_value(tags, ["title", "TIT2", "\xa9nam"]),
-        artist=_tag_value(tags, ["artist", "TPE1", "\xa9ART"]),
-        album=_tag_value(tags, ["album", "TALB", "\xa9alb"]),
-        isrc=_tag_value(tags, ["isrc", "TSRC"]),
-        recording_id=_tag_value(
-            tags, ["musicbrainz_recordingid", "MusicBrainz Recording Id"]
-        ),
-        bitrate=int(bitrate // 1000) if bitrate else None,
-        artwork=_extract_artwork(audio),
-    )
+# The schedule and the "Scan imports" button must not import the same file twice.
+_scan_lock = threading.Lock()
 
 
 def find_audio_files(path: Path) -> list[Path]:
+    """Every audio file in a folder, or the file itself."""
     if not path.exists():
         return []
     if path.is_file():
@@ -129,11 +45,12 @@ def find_audio_files(path: Path) -> list[Path]:
 
 
 # ---------------------------------------------------------------------------
-# Naming and tagging
+# Naming and cover art
 # ---------------------------------------------------------------------------
 
 
-def build_target_path(track: Track, suffix: str, settings=None) -> Path:
+def build_target_path(track: Track, suffix: str, settings: Settings | None = None) -> Path:
+    """Where a song belongs in the library, following the naming format."""
     settings = settings or get_settings()
     base_dir = Path(settings.library_dir)
     artist = sanitize(track.artist.name) if track.artist else "Unknown Artist"
@@ -159,109 +76,8 @@ def build_target_path(track: Track, suffix: str, settings=None) -> Path:
     return base_dir / relative
 
 
-def _write_id3(audio, track: Track, artwork: bytes | None) -> None:
-    from mutagen.id3 import APIC, TALB, TDRC, TIT2, TPE1, TPE2, TRCK
-
-    if audio.tags is None:
-        audio.add_tags()
-    tags = audio.tags
-
-    def frame(frame_cls, value):
-        if value is None:
-            return
-        tags.delall(frame_cls.__name__)
-        tags.add(frame_cls(encoding=3, text=str(value)))
-
-    frame(TIT2, track.title)
-    frame(TPE1, track.artist.name if track.artist else None)
-    frame(TALB, track.album.title if track.album else None)
-    frame(TPE2, track.artist.name if track.artist and track.album else None)
-    frame(TRCK, track.track_number)
-    frame(TDRC, track.album.year if track.album else None)
-
-    if artwork:
-        tags.delall("APIC")
-        tags.add(APIC(encoding=3, mime="image/jpeg", type=3, desc="Cover", data=artwork))
-
-
-def _write_vorbis(audio, track: Track, artwork: bytes | None, flac: bool) -> None:
-    if audio.tags is None:
-        audio.add_tags()
-    tags = audio.tags
-    tags["TITLE"] = track.title
-    if track.artist:
-        tags["ARTIST"] = track.artist.name
-    if track.album:
-        tags["ALBUM"] = track.album.title
-        if track.artist:
-            tags["ALBUMARTIST"] = track.artist.name
-        if track.album.year:
-            tags["DATE"] = str(track.album.year)
-    if track.track_number:
-        tags["TRACKNUMBER"] = str(track.track_number)
-    if track.disc_number:
-        tags["DISCNUMBER"] = str(track.disc_number)
-
-    if artwork and flac:
-        from mutagen.flac import Picture
-
-        picture = Picture()
-        picture.data = artwork
-        picture.type = 3
-        picture.mime = "image/jpeg"
-        picture.width = 0
-        picture.height = 0
-        picture.depth = 0
-        audio.clear_pictures()
-        audio.add_picture(picture)
-
-
-def _write_mp4(audio, track: Track, artwork: bytes | None) -> None:
-    from mutagen.mp4 import MP4Cover
-
-    if audio.tags is None:
-        audio.add_tags()
-    tags = audio.tags
-    tags["\xa9nam"] = track.title
-    if track.artist:
-        tags["\xa9ART"] = track.artist.name
-    if track.album:
-        tags["\xa9alb"] = track.album.title
-        if track.artist:
-            tags["aART"] = track.artist.name
-        if track.album.year:
-            tags["\xa9day"] = str(track.album.year)
-    if track.track_number:
-        tags["trkn"] = [(track.track_number, 0)]
-    if artwork:
-        tags["covr"] = [MP4Cover(artwork, imageformat=MP4Cover.FORMAT_JPEG)]
-
-
-def write_tags(path: Path, track: Track, artwork: bytes | None = None) -> None:
-    suffix = path.suffix.lower()
-    try:
-        audio = mutagen.File(str(path))
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Could not open %s for tagging: %s", path, exc)
-        return
-    if audio is None:
-        return
-
-    try:
-        if suffix in (".mp3", ".wav"):
-            _write_id3(audio, track, artwork)
-        elif suffix == ".flac":
-            _write_vorbis(audio, track, artwork, flac=True)
-        elif suffix in (".ogg", ".oga", ".opus"):
-            _write_vorbis(audio, track, artwork, flac=False)
-        elif suffix in (".m4a", ".mp4"):
-            _write_mp4(audio, track, artwork)
-        audio.save()
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Could not write tags to %s: %s", path, exc)
-
-
 def fetch_artwork(mbid: str | None) -> bytes | None:
+    """Download the front cover for a release or release group id."""
     if not mbid:
         return None
     for url in (
@@ -290,53 +106,61 @@ def _artwork_mbid(track: Track) -> str | None:
 
 
 def _transfer(source: Path, target: Path, mode: str) -> None:
+    """Move, hard link or copy a file. Linking falls back to copying."""
     if mode == "move":
         shutil.move(str(source), str(target))
-    elif mode == "hardlink":
+        return
+    if mode == "hardlink":
         try:
             os.link(source, target)
             return
         except OSError:
-            pass
-        shutil.copy2(str(source), str(target))
-    else:
-        shutil.copy2(str(source), str(target))
+            logger.debug("Could not hard link %s; copying it instead", source)
+    shutil.copy2(str(source), str(target))
 
 
-def import_file(
-    db: Session, file_path: Path, track: Track, release: Release | None = None
-) -> str:
+def _mark_imported(track: Track, path: Path) -> None:
+    track.status = "imported"
+    track.file_path = str(path)
+    track.file_format = path.suffix.lstrip(".").upper()
+    track.imported_at = track.imported_at or utcnow()
+
+
+def import_file(db: Session, file_path: Path, track: Track, release: Release | None = None) -> str:
+    """Put a downloaded file in the library. Returns ``imported`` or ``skipped``."""
     settings = settings_service.get_effective_settings(db)
+    if release is not None:
+        # Saved below, together with the track.
+        release.download_status = "imported"
 
     if track.status == "imported" and track.file_path and Path(track.file_path).exists():
+        db.commit()
         return "skipped"
 
     if track.album:
         library.complete_album(db, track.album)
     target = build_target_path(track, file_path.suffix.lower(), settings)
     if target.exists() and target.stat().st_size > 0:
-        track.status = "imported"
-        track.file_path = str(target)
-        track.file_format = target.suffix.lstrip(".").upper()
-        track.imported_at = track.imported_at or utcnow()
+        _mark_imported(track, target)
         db.commit()
         return "skipped"
 
-    target.parent.mkdir(parents=True, exist_ok=True)
-    _transfer(file_path, target, settings.import_mode)
-
+    # Fetched first: it can take a while, and nothing should be half done meanwhile.
     artwork = fetch_artwork(_artwork_mbid(track))
-    write_tags(target, track, artwork)
-    info = read_audio_info(target)
+    # Work on a hidden file, so an interrupted copy never looks like a finished song.
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = target.with_name(f".partial-{track.id}{target.suffix}")
+    partial.unlink(missing_ok=True)
+    _transfer(file_path, partial, settings.import_mode)
+    # A hard link shares its contents with the download. Writing tags would change
+    # the file being seeded, and other people would receive broken data.
+    if partial.stat().st_nlink == 1:
+        write_tags(partial, track, artwork)
+    partial.replace(target)
 
-    track.status = "imported"
-    track.file_path = str(target)
-    track.file_format = target.suffix.lstrip(".").upper()
-    track.bitrate = info.bitrate
-    track.imported_at = utcnow()
+    _mark_imported(track, target)
+    track.bitrate = read_audio_info(target).bitrate
     db.add(History(track_id=track.id, event="import", message=str(target)))
-    if release is not None:
-        release.download_status = "imported"
     db.commit()
     logger.info("Imported %s -> %s", file_path, target)
     return "imported"
@@ -377,6 +201,7 @@ def match_file_to_track(
 ) -> Track | None:
     """Find the track a file belongs to.
 
+    Embedded ids are trusted first, then the title (required) and the artist.
     ``allow_guess`` accepts the only candidate even when nothing matches.
     """
     if not candidates:
@@ -394,113 +219,110 @@ def match_file_to_track(
             if track.mbid and track.mbid.lower() == info.recording_id.lower():
                 return track
 
-    file_title = normalize(info.title or file_path.stem)
-    file_artist = normalize(info.artist or "")
-    best: Track | None = None
-    best_score = 0
-    for track in candidates:
-        title = normalize(track.title)
-        artist = normalize(track.artist.name) if track.artist else ""
-        score = 0
-        if title and title in file_title:
-            score += 2
-        if artist and artist in file_artist:
-            score += 1
-        if score > best_score:
-            best_score = score
-            best = track
-
-    if best_score >= 2:
-        return best
+    file_title = info.title or file_path.stem
+    matches = [track for track in candidates if contains_phrase(file_title, track.title)]
+    if matches:
+        # Several artists can have a song with this title.
+        return max(
+            matches,
+            key=lambda track: (
+                bool(track.artist) and contains_phrase(info.artist or "", track.artist.name)
+            ),
+        )
     if allow_guess and len(candidates) == 1:
         return candidates[0]
     return None
 
 
 def scan_imports(db: Session) -> dict:
-    """Find completed downloads and import any that match wanted tracks."""
-    stats = {
-        "items": 0,
-        "files": 0,
-        "imported": 0,
-        "skipped": 0,
-        "unmatched": 0,
-        "failed": 0,
-    }
+    """Import every finished download that belongs to a wanted track."""
+    with _scan_lock:
+        return _scan_imports(db)
 
-    try:
-        items = downloads.scan_download_clients(db)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Download scan failed: %s", exc)
-        return stats
 
-    wanted = (
-        db.query(Track).filter(Track.status.in_(["wanted", "monitored"])).all()
-    )
+def _scan_imports(db: Session) -> dict:
+    stats = {"items": 0, "files": 0, "imported": 0, "skipped": 0, "unmatched": 0, "failed": 0}
+    items = downloads.scan_download_clients(db)
+    wanted = db.query(Track).filter(Track.status == "wanted").all()
 
     for item in items:
         stats["items"] += 1
         try:
             _import_item(db, item, wanted, stats)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             db.rollback()
             stats["failed"] += 1
-            logger.exception("Import failed for %s: %s", item.name, exc)
-            db.add(History(event="import_failed", message=f"{item.name}: {exc}"))
-            db.commit()
-
+            logger.exception("Import failed for %s", item.name)
+            _record_failure(db, f"{item.name}: {exc}")
     return stats
 
 
-def _import_item(db: Session, item, wanted: list[Track], stats: dict) -> None:
-    path = Path(item.file_path) if item.file_path else None
-    files = find_audio_files(path) if path else []
-
-    if not files:
-        stats["unmatched"] += 1
-        db.add(History(event="import_failed", message=f"{item.name}: no audio files found"))
+def _record_failure(db: Session, message: str) -> None:
+    """Show a problem in Activity once, not again on every scan."""
+    known = db.query(History).filter(History.event == "import_failed", History.message == message)
+    if known.first() is None:
+        db.add(History(event="import_failed", message=message))
         db.commit()
-        return
 
+
+def _import_item(db: Session, item: DownloadItem, wanted: list[Track], stats: dict) -> None:
+    """Import the songs that were requested from one finished download."""
     # Several songs can be requested from one album torrent.
-    releases = (
-        db.query(Release).filter(Release.download_id == item.id).order_by(Release.id).all()
-    )
+    releases = downloads.linked_releases(db, item.id)
     pending = [release for release in releases if release.download_status != "imported"]
     if releases and not pending:
         stats["skipped"] += 1
         return
 
-    # An album torrent was grabbed for specific tracks: import only their files,
-    # never every file in the release.
-    release = None
-    for candidate in pending:
-        selection = downloads.track_selection(candidate)
-        if selection is None:
-            continue
-        target = match_track_file([(file, file.as_posix()) for file in files], selection)
-        if target is not None:
+    files = find_audio_files(Path(item.file_path)) if item.file_path else []
+    if not files:
+        stats["unmatched"] += 1
+        _record_failure(db, f"{item.name}: no audio files found")
+        return
+
+    if not releases:
+        # Added to the client by hand, or its track was deleted. Only import files
+        # that clearly are a wanted song.
+        _import_matches(db, files, wanted, stats)
+        return
+
+    # Import only the requested songs, never every file in the album.
+    unidentified: list[Release] = []
+    for release in pending:
+        selection = downloads.track_selection(release)
+        file = match_track_file([(file, file.as_posix()) for file in files], selection)
+        if file is not None:
             stats["files"] += 1
-            result = import_file(db, target, candidate.track, candidate)
-            stats[result] = stats.get(result, 0) + 1
+            stats[import_file(db, file, release.track, release)] += 1
         elif selection.file_name:
             # The exact file is known but not on disk yet; try again next scan.
             stats["unmatched"] += 1
         else:
-            release = candidate
-            logger.info(
-                "Could not identify %r in %s; matching every file", selection.title, item.name
-            )
-    if pending and release is None:
-        return
+            unidentified.append(release)
 
+    if unidentified:
+        # The file names did not tell; the tags inside the files might.
+        tracks = [release.track for release in unidentified]
+        by_track = {release.track_id: release for release in unidentified}
+        _import_matches(db, files, tracks, stats, by_track)
+
+
+def _import_matches(
+    db: Session,
+    files: list[Path],
+    tracks: list[Track],
+    stats: dict,
+    releases: dict[int, Release] | None = None,
+) -> None:
+    """Import the files that match one of ``tracks``, judging by their tags."""
+    # A download with one file holds the one song it was grabbed for. With more
+    # files a guess would import the wrong song.
+    allow_guess = releases is not None and len(files) == 1
     for file in files:
         stats["files"] += 1
-        # Downloads of deleted tracks stay in the client; do not guess with those.
-        track = match_file_to_track(file, wanted, allow_guess=bool(releases))
+        track = match_file_to_track(file, tracks, allow_guess)
         if track is None:
             stats["unmatched"] += 1
             logger.info("Could not match %s to a wanted track", file)
             continue
-        result = import_file(db, file, track, release)
-        stats[result] = stats.get(result, 0) + 1
+        stats[import_file(db, file, track, (releases or {}).get(track.id))] += 1

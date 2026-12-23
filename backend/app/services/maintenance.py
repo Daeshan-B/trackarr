@@ -28,9 +28,7 @@ def _delete_files(db: Session, tracks: list[Track]) -> None:
         if root not in path.resolve().parents:
             raise DeleteError(f"Nothing was deleted: {path} is outside the music folder.")
         shared = (
-            db.query(Track)
-            .filter(Track.file_path == track.file_path, Track.id.not_in(ids))
-            .first()
+            db.query(Track).filter(Track.file_path == track.file_path, Track.id.not_in(ids)).first()
         )
         if shared is None:
             files.append(path)

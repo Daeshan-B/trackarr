@@ -1,7 +1,9 @@
+"""The web app: starts the scheduler, serves the API and the built frontend."""
+
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -70,6 +72,8 @@ def _register_static(app: FastAPI, static_dir: Path | None) -> None:
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa(full_path: str) -> FileResponse:
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not found")
         if full_path:
             # The path comes from the request, so ".." must not leave the folder.
             candidate = (static_dir / full_path).resolve()

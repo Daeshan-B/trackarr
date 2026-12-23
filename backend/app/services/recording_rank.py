@@ -125,6 +125,7 @@ def version_label(recording: dict[str, Any], query: str = "") -> str | None:
 
 
 def _penalty(recording: dict[str, Any], artist: str | None, title: str) -> float:
+    """How far a recording is from what was asked for; lower is better."""
     penalty = float(_KIND_PENALTY[_best_kind(recording)])
     wanted, found = _key(title), recording.get("title") or ""
     if _key(found) != wanted:
@@ -135,9 +136,9 @@ def _penalty(recording: dict[str, Any], artist: str | None, title: str) -> float
         penalty += 8
     if " clean " in f" {normalize(recording.get('disambiguation') or '')} ":
         penalty += 2
-    if artist and artist.strip():
-        if _artist_key(artist) not in _names(recording.get("artist-credit")):
-            penalty += 20
+    names = _names(recording.get("artist-credit"))
+    if artist and artist.strip() and _artist_key(artist) not in names:
+        penalty += 20
     official = sum(
         1 for release in recording.get("releases") or [] if release.get("status") == "Official"
     )

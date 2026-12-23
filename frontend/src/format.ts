@@ -1,3 +1,5 @@
+/** Numbers, sizes and dates as text. */
+
 export function formatSize(bytes: number | null): string {
   if (bytes === null) return "—";
   const units = ["B", "KB", "MB", "GB", "TB"];

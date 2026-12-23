@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -9,9 +10,7 @@ def test_get_and_update_settings() -> None:
         assert response.status_code == 200
         assert response.json()["import_mode"] == "copy"
 
-        updated = client.put(
-            "/api/v1/settings", json={"min_seeders": 5, "auto_grab": True}
-        )
+        updated = client.put("/api/v1/settings", json={"min_seeders": 5, "auto_grab": True})
         assert updated.status_code == 200
         assert updated.json()["min_seeders"] == 5
         assert updated.json()["auto_grab"] is True
@@ -59,3 +58,37 @@ def test_history_with_entries_serializes() -> None:
         assert len(body) == 1
         assert body[0]["event"] == "grab"
         assert "added_at" in body[0]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"min_seeders": "many"},
+        {"min_seeders": None},
+        {"min_seeders": -1},
+        {"import_mode": "teleport"},
+        {"naming_format": "{artist}/{song}{ext}"},
+        {"naming_format": "{artist}/{title}"},
+        {"naming_format": "../{title}{ext}"},
+    ],
+)
+def test_invalid_settings_are_refused(change) -> None:
+    with TestClient(app) as client:
+        before = client.get("/api/v1/settings").json()
+        # Nothing is saved, not even the valid part.
+        response = client.put("/api/v1/settings", json={"auto_grab": True, **change})
+        assert response.status_code == 422
+        assert client.get("/api/v1/settings").json() == before
+
+
+def test_booleans_survive_saving() -> None:
+    with TestClient(app) as client:
+        for value in (True, False):
+            client.put("/api/v1/settings", json={"auto_import": value})
+            assert client.get("/api/v1/settings").json()["auto_import"] is value
+
+
+def test_unknown_api_paths_are_not_the_web_page() -> None:
+    with TestClient(app) as client:
+        assert client.get("/api/v1/nonsense").status_code == 404
+        assert client.get("/api/v1/history?limit=-1").status_code == 422

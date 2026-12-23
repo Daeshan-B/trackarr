@@ -1,3 +1,5 @@
+"""Albums and the songs that can be requested from their torrents."""
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -49,9 +51,7 @@ def delete_album(album_id: int, db: Session = Depends(get_db)) -> None:
     response_model=SongRequestResult,
     dependencies=[can_request],
 )
-def request_songs(
-    torrent_id: int, payload: SongRequest, db: Session = Depends(get_db)
-) -> dict:
+def request_songs(torrent_id: int, payload: SongRequest, db: Session = Depends(get_db)) -> dict:
     """Download more songs from an album torrent that was grabbed before."""
     saved = db.get(AlbumTorrent, torrent_id)
     if saved is None:

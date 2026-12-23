@@ -45,6 +45,7 @@ class TooManyAttempts(Exception):
 
 
 def hash_password(password: str) -> str:
+    """Hash with a random salt, stored as ``scrypt$salt$digest``."""
     salt = secrets.token_bytes(16)
     digest = hashlib.scrypt(password.encode(), salt=salt, **_SCRYPT)
     return f"scrypt${salt.hex()}${digest.hex()}"
@@ -89,6 +90,13 @@ def _check_username(db: Session, username: str, user: User | None = None) -> str
     return name
 
 
+def _check_display_name(display_name: str) -> str:
+    name = " ".join(display_name.split())
+    if not name or len(name) > 64:
+        raise UserError("Enter a display name of up to 64 characters.")
+    return name
+
+
 def _check_permissions(permissions: list[str]) -> list[str]:
     unknown = set(permissions) - set(PERMISSIONS)
     if unknown:
@@ -126,11 +134,18 @@ def reset_admin(db: Session) -> str:
 
 
 def create_user(
-    db: Session, username: str, password: str, is_admin: bool, permissions: list[str]
+    db: Session,
+    username: str,
+    password: str,
+    is_admin: bool,
+    permissions: list[str],
+    display_name: str | None = None,
 ) -> User:
+    """Add an account with a temporary password."""
     _check_password(password)
     user = User(
         username=_check_username(db, username),
+        display_name=_check_display_name(display_name) if display_name else None,
         password_hash=hash_password(password),
         is_admin=is_admin,
         permissions=_check_permissions(permissions),
@@ -154,12 +169,15 @@ def update_user(
     is_admin: bool,
     permissions: list[str],
     password: str | None = None,
+    display_name: str | None = None,
 ) -> User:
     """Change an account as an admin. A new password is temporary."""
     name = _check_username(db, username, user)
     allowed = _check_permissions(permissions)
     if not is_admin and _is_last_admin(db, user):
         raise UserError("Trackarr needs at least one admin.")
+    if display_name:
+        user.display_name = _check_display_name(display_name)
     if password:
         _check_password(password)
         user.password_hash = hash_password(password)
@@ -182,13 +200,30 @@ def delete_user(db: Session, user: User, acting: User) -> None:
     db.commit()
 
 
+def change_display_name(db: Session, user: User, display_name: str) -> User:
+    user.display_name = _check_display_name(display_name)
+    db.commit()
+    return user
+
+
 def change_login(
-    db: Session, user: User, current_password: str, username: str, password: str, token: str
+    db: Session,
+    user: User,
+    current_password: str,
+    username: str,
+    password: str,
+    token: str,
+    display_name: str | None = None,
 ) -> User:
-    """Let users pick their own name and password; signs out their other browsers."""
+    """Let users pick their own names and password; signs out their other browsers.
+
+    ``token`` is the session making the change, which stays signed in.
+    """
     if not verify_password(current_password, user.password_hash):
         raise UserError("Your current password is not right.")
     name = _check_username(db, username, user)
+    if display_name is not None or (user.must_change and not user.display_name):
+        display_name = _check_display_name(display_name or "")
     if password:
         _check_password(password)
         if password == current_password:
@@ -200,6 +235,7 @@ def change_login(
     elif user.must_change:
         raise UserError("Choose a new password.")
     user.username = name
+    user.display_name = display_name or user.display_name
     db.commit()
     return user
 
@@ -252,6 +288,7 @@ def sign_in(db: Session, username: str, password: str, address: str) -> tuple[Us
 
 
 def user_for_token(db: Session, token: str) -> User | None:
+    """The user a session cookie belongs to, unless it has expired."""
     session = (
         db.query(UserSession)
         .filter(UserSession.token_hash == _token_hash(token), UserSession.expires_at > utcnow())

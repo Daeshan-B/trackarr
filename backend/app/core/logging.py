@@ -1,3 +1,5 @@
+"""Log format and levels."""
+
 import logging
 import logging.config
 
@@ -18,8 +20,12 @@ def setup_logging(level: str = "info") -> None:
                     "formatter": "default",
                 }
             },
-            # Jobs log their own results; without this every run adds two lines.
-            "loggers": {"apscheduler.executors": {"level": "WARNING"}},
+            "loggers": {
+                # Jobs log their own results; without this every run adds two lines.
+                "apscheduler.executors": {"level": "WARNING"},
+                # Logs every address it opens, including the API keys in them.
+                "httpx": {"level": "WARNING"},
+            },
             "root": {"level": level.upper(), "handlers": ["console"]},
         }
     )

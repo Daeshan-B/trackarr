@@ -1,3 +1,5 @@
+"""Finds the configured download clients and connects to them."""
+
 from sqlalchemy.orm import Session
 
 from app.db.models import DownloadClient

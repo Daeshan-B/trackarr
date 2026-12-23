@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type DatabasePage, type DatabaseRow, type DatabaseValue } from "../api";
+import { errorMessage } from "../messages";
 import ConfirmDialog from "./ConfirmDialog";
 import DatabaseRowModal from "./DatabaseRowModal";
 import { AlertIcon, SearchIcon } from "./Icons";
@@ -16,6 +17,7 @@ function display(value: DatabaseValue): string {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
+/** Raw database access, behind a warning. */
 export default function DatabasePanel() {
   const [accepted, setAccepted] = useState(false);
 
@@ -26,12 +28,12 @@ export default function DatabasePanel() {
           <AlertIcon width={36} height={36} />
           <h3>Don’t touch this page unless you know what you’re doing</h3>
           <p>
-            This page changes Trackarr’s database directly. A wrong edit can lose tracks,
-            break downloads or stop Trackarr from working, and there is no undo button.
+            This page changes Trackarr’s database directly. A wrong edit can lose tracks, break
+            downloads or stop Trackarr from working, and there is no undo button.
           </p>
           <p className="muted">
-            Most changes are safer on the normal pages. Trackarr backs up the database before
-            you change anything here.
+            Most changes are safer on the normal pages. Trackarr backs up the database before you
+            change anything here.
           </p>
           <button type="button" className="btn btn-danger" onClick={() => setAccepted(true)}>
             I understand, continue
@@ -63,7 +65,7 @@ function DatabaseBrowser() {
   const closeDelete = useCallback(() => setDeleting(null), []);
 
   function fail(err: unknown) {
-    setError(err instanceof Error ? err.message : String(err));
+    setError(errorMessage(err));
   }
 
   useEffect(() => {

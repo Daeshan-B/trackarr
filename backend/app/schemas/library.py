@@ -9,7 +9,6 @@ class ArtistOut(BaseModel):
     id: int
     mbid: str | None = None
     name: str
-    monitored: bool = True
 
 
 class AlbumBrief(BaseModel):

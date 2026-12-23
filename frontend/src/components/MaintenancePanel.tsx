@@ -1,18 +1,15 @@
 import { useCallback, useState } from "react";
 import { api, type EmptyItems } from "../api";
+import { errorMessage, plural } from "../messages";
 import { useCan } from "../auth";
 import ConfirmDialog from "./ConfirmDialog";
 import { Alert, Panel } from "./ui";
 
-function count(amount: number, noun: string): string {
-  return `${amount} ${noun}${amount === 1 ? "" : "s"}`;
-}
-
 function summary(items: EmptyItems): string {
   return [
-    count(items.tracks.length, "track"),
-    count(items.albums.length, "album"),
-    count(items.artists.length, "artist"),
+    plural(items.tracks.length, "track"),
+    plural(items.albums.length, "album"),
+    plural(items.artists.length, "artist"),
   ].join(", ");
 }
 
@@ -30,6 +27,7 @@ function ItemList({ title, items }: { title: string; items: string[] }) {
   );
 }
 
+/** Clean-up tools on the Settings page. */
 export default function MaintenancePanel() {
   const canDelete = useCan("delete");
   const [busy, setBusy] = useState<"refresh" | "empty" | null>(null);
@@ -46,7 +44,7 @@ export default function MaintenancePanel() {
     try {
       await task();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -57,11 +55,11 @@ export default function MaintenancePanel() {
       const result = await api.refreshMetadata();
       const notFound = result.not_found ? ` ${result.not_found} not found on MusicBrainz.` : "";
       const merged = result.merged
-        ? ` Moved ${count(result.merged, "song")} into the right album.`
+        ? ` Moved ${plural(result.merged, "song")} into the right album.`
         : "";
-      setNotice(`Refreshed ${count(result.albums, "album")}.${merged}${notFound}`);
+      setNotice(`Refreshed ${plural(result.albums, "album")}.${merged}${notFound}`);
       if (result.errors.length > 0) {
-        setError(`${count(result.errors.length, "problem")}: ${result.errors.join("; ")}`);
+        setError(`${plural(result.errors.length, "problem")}: ${result.errors.join("; ")}`);
       }
     });
 
@@ -71,7 +69,7 @@ export default function MaintenancePanel() {
       if (found.tracks.length + found.albums.length + found.artists.length === 0) {
         setNotice(
           found.downloading > 0
-            ? `Nothing to remove. ${count(found.downloading, "track")} still downloading.`
+            ? `Nothing to remove. ${plural(found.downloading, "track")} still downloading.`
             : "Nothing to remove.",
         );
         return;
@@ -95,9 +93,8 @@ export default function MaintenancePanel() {
         <div>
           <strong>Clean metadata</strong>
           <p className="muted">
-            Update album titles, types, years and covers from MusicBrainz, and move songs
-            filed under a single into the album they came from. Takes a second or more per
-            album.
+            Update album titles, types, years and covers from MusicBrainz, and move songs filed
+            under a single into the album they came from. Takes a second or more per album.
           </p>
         </div>
         <button type="button" className="btn" disabled={busy !== null} onClick={refresh}>
@@ -109,11 +106,16 @@ export default function MaintenancePanel() {
         <div>
           <strong>Remove empty</strong>
           <p className="muted">
-            Remove tracks that never downloaded, and albums and artists left with nothing. You
-            can review the list first.
+            Remove tracks that never downloaded, and albums and artists left with nothing. You can
+            review the list first.
           </p>
         </div>
-        <button type="button" className="btn" disabled={busy !== null || !canDelete} onClick={findEmpty}>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy !== null || !canDelete}
+          onClick={findEmpty}
+        >
           {busy === "empty" ? "Working…" : "Remove empty…"}
         </button>
       </div>
@@ -123,7 +125,7 @@ export default function MaintenancePanel() {
           title="Remove empty"
           message={`This removes ${summary(preview)} from Trackarr, including wanted tracks. No music files are deleted.${
             preview.downloading > 0
-              ? ` ${count(preview.downloading, "track")} still downloading will be kept.`
+              ? ` ${plural(preview.downloading, "track")} still downloading will be kept.`
               : ""
           }`}
           confirmLabel="Remove"

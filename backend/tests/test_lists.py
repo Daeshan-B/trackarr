@@ -73,9 +73,7 @@ class FakeMusicBrainz:
         return {
             "id": mbid,
             "title": "Song",
-            "artist-credit": [
-                {"artist": {"id": "a1", "name": "A", "sort-name": "A"}}
-            ],
+            "artist-credit": [{"artist": {"id": "a1", "name": "A", "sort-name": "A"}}],
             "isrcs": [],
             "releases": [
                 {
@@ -94,9 +92,7 @@ class FakeMusicBrainz:
             "title": "Alb",
             "date": "2020-01-01",
             "release-group": {"primary-type": "Album"},
-            "media": [
-                {"position": 1, "tracks": [{"position": 1, "recording": {"id": "rec-1"}}]}
-            ],
+            "media": [{"position": 1, "tracks": [{"position": 1, "recording": {"id": "rec-1"}}]}],
         }
 
 

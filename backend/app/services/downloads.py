@@ -1,4 +1,15 @@
-"""Sending grabbed releases to download clients."""
+"""Downloads: sending releases to a client, following them and removing them.
+
+A grabbed release remembers its download in ``download_id`` and moves through
+these states (``download_status``):
+
+    selecting -> queued -> imported
+                        -> failed   (replaced because it got stuck)
+                        -> removed  (by a user)
+
+"selecting" means a torrent is held until its file list is known, so only the
+requested song is downloaded and not the whole album.
+"""
 
 import logging
 import time
@@ -15,6 +26,7 @@ from app.services import settings as settings_service
 from app.services.download_clients import (
     DownloadClientBase,
     DownloadClientError,
+    DownloadItem,
     QueueItem,
     TrackSelection,
     build_client,
@@ -24,13 +36,12 @@ from app.services.download_clients import (
 
 logger = logging.getLogger(__name__)
 
-# The Downloads page polls every few seconds. Connections are reused so each
-# poll does not log in again, and a failing client is left alone for a while
+# The Downloads page and import scan ask often. Connections are reused so they
+# do not log in again, and a failing client is left alone for a while
 # because qBittorrent bans an IP after repeated failed logins.
 QUEUE_RETRY_SECONDS = 30
 _queue_clients: dict[tuple, DownloadClientBase] = {}
 _queue_failures: dict[tuple, tuple[float, str]] = {}
-
 
 # Releases that did not work out are not picked automatically again.
 GIVEN_UP = ("failed", "removed")
@@ -45,9 +56,7 @@ def track_selection(release: Release) -> TrackSelection | None:
     track = release.track
     if track is None:
         return None
-    same_album = track.album is not None and contains_phrase(
-        release.title or "", track.album.title
-    )
+    same_album = track.album is not None and contains_phrase(release.title or "", track.album.title)
     source = (track.metadata_json or {}).get("torrent_file") or {}
     known_file = source.get("hash") and source["hash"] in (
         release.download_id,
@@ -69,7 +78,7 @@ def _save_album_torrent(
     try:
         with db.begin_nested():
             album_torrents.save(db, impl, release, selection)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Could not save the album torrent for %s", release.title)
 
 
@@ -87,7 +96,8 @@ def to_local_path(path: str, remote_path: str | None, download_dir: str) -> str:
 def send_release(db: Session, release: Release) -> str:
     """Queue a grabbed release on the default download client.
 
-    Returns a short status: the client name, "no_client", or an error message.
+    Returns the client's name, "no_client", or "error: " with the reason. After
+    an error the caller decides whether to commit or roll back.
     """
     client = get_default_client(db)
     if client is None:
@@ -106,6 +116,8 @@ def send_release(db: Session, release: Release) -> str:
         )
     except DownloadClientError as exc:
         logger.warning("Could not send release %s: %s", release.id, exc)
+        # Not grabbed after all, so it can be tried again.
+        release.grabbed = False
         return f"error: {exc}"
 
     selected_id: str | None = item_id
@@ -132,22 +144,30 @@ def send_release(db: Session, release: Release) -> str:
     return client.name
 
 
-def scan_download_clients(db: Session) -> list:
-    """Return completed items from every enabled download client."""
-    from app.services.download_clients import DownloadItem
+def describe_send(status: str) -> str:
+    """Turn the result of ``send_release`` into a message for the user."""
+    if status == "no_client":
+        return "Grab recorded. No download client is configured, so nothing was sent."
+    if status.startswith("error:"):
+        return f"Grabbing failed: {status.removeprefix('error:').strip()}"
+    return f"Grabbed and sent to {status}."
 
+
+def scan_download_clients(db: Session) -> list[DownloadItem]:
+    """Return completed items from every enabled download client."""
     items: list[DownloadItem] = []
     download_dir = str(settings_service.get_effective_settings(db).download_dir)
     for client in get_enabled_clients(db):
         try:
-            impl = build_client(client)
-            for item in impl.completed_items(category=client.category or None):
-                item.file_path = to_local_path(
-                    item.file_path, client.remote_path, download_dir
-                )
-                items.append(item)
+            completed = _with_client(
+                client, lambda impl, c=client: impl.completed_items(category=c.category or None)
+            )
         except DownloadClientError as exc:
             logger.warning("Download client %s failed: %s", client.name, exc)
+            continue
+        for item in completed:
+            item.file_path = to_local_path(item.file_path, client.remote_path, download_dir)
+            items.append(item)
     return items
 
 
@@ -166,17 +186,14 @@ def _client_key(client: DownloadClient) -> tuple:
 
 
 def _with_client[T](client: DownloadClient, action: Callable[[DownloadClientBase], T]) -> T:
+    """Run ``action`` on a reused connection; see ``QUEUE_RETRY_SECONDS``."""
     key = _client_key(client)
     failure = _queue_failures.get(key)
     if failure and time.monotonic() - failure[0] < QUEUE_RETRY_SECONDS:
         raise DownloadClientError(failure[1])
 
     try:
-        impl = _queue_clients.get(key)
-        if impl is None:
-            impl = build_client(client)
-        # The cached one belongs to a database session that has since closed.
-        impl.client = client
+        impl = _queue_clients.get(key) or build_client(client)
         result = action(impl)
     except (DownloadClientError, httpx.InvalidURL) as exc:
         _queue_clients.pop(key, None)

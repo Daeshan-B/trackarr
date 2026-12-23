@@ -1,3 +1,5 @@
+"""Download client settings."""
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -45,10 +47,13 @@ def delete_client(client_id: int, db: Session = Depends(get_db)) -> None:
 
 
 @router.post("/test", response_model=DownloadClientTestResult)
-def test_client_config(payload: DownloadClientCreate) -> DownloadClientTestResult:
-    """Test a download client configuration without saving it."""
+def test_client_config(
+    payload: DownloadClientCreate, client_id: int | None = None, db: Session = Depends(get_db)
+) -> DownloadClientTestResult:
+    """Test a form without saving it. ``client_id`` is the client being edited."""
+    saved = service.get_client(db, client_id) if client_id else None
     try:
-        return service.test_client_config(payload.model_dump())
+        return service.test_client_config(payload.model_dump(), saved)
     except DownloadClientError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 

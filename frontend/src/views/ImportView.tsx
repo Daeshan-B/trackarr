@@ -1,19 +1,15 @@
-import { useRef, useState } from "react";
-import {
-  api,
-  type ImportPreviewResult,
-  type ImportRunResult,
-} from "../api";
+import { useState } from "react";
+import { api, type ImportPreviewResult, type ImportRunResult } from "../api";
+import { errorMessage, plural } from "../messages";
 import { Alert, PageHeader, Panel } from "../components/ui";
 import { ImportIcon } from "../components/Icons";
 
-export default function ImportView({ onImported }: { onImported: () => void }) {
+export default function ImportView({ onViewLibrary }: { onViewLibrary: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportPreviewResult | null>(null);
   const [result, setResult] = useState<ImportRunResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   function pick(selected: File | null) {
     setFile(selected);
@@ -30,16 +26,17 @@ export default function ImportView({ onImported }: { onImported: () => void }) {
       if (kind === "preview") {
         setPreview(await api.previewImport(file));
       } else {
-        const imported = await api.runImport(file);
-        setResult(imported);
-        onImported();
+        setResult(await api.runImport(file));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
   }
+
+  // Rows that could not be read, then songs that could not be found.
+  const notAdded = result ? [...result.conversion_errors, ...result.errors] : [];
 
   return (
     <>
@@ -47,12 +44,11 @@ export default function ImportView({ onImported }: { onImported: () => void }) {
 
       <Panel title="Import List">
         <p className="muted">
-          Upload a JSON or CSV file. Trackarr autoconverts it to its canonical shape, cleans and
-          de-duplicates the rows, sorts them, then resolves each song against MusicBrainz.
+          Upload a JSON or CSV file with artists and titles. Trackarr removes duplicates and looks
+          each song up on MusicBrainz, which takes a few seconds per song.
         </p>
         <div className="import-controls">
           <input
-            ref={inputRef}
             type="file"
             accept=".json,.csv,application/json,text/csv"
             onChange={(e) => pick(e.target.files?.[0] ?? null)}
@@ -87,8 +83,8 @@ export default function ImportView({ onImported }: { onImported: () => void }) {
         <>
           <Panel title="Preview">
             <p className="muted">
-              {preview.valid} valid · {preview.duplicates} duplicates removed ·{" "}
-              {preview.invalid} invalid · {preview.total} total rows
+              {preview.valid} valid · {preview.duplicates} duplicates removed · {preview.invalid}{" "}
+              invalid · {preview.total} total rows
             </p>
             {preview.errors.length > 0 && (
               <ul className="history-list">
@@ -129,17 +125,26 @@ export default function ImportView({ onImported }: { onImported: () => void }) {
       )}
 
       {result && (
-        <Alert kind="success">
-          Imported {result.added} new · {result.existing} already present · {result.failed}{" "}
-          failed.
-          {result.errors.length > 0 && (
-            <ul className="history-list">
-              {result.errors.map((message) => (
-                <li key={message}>⚠ {message}</li>
-              ))}
-            </ul>
+        <>
+          <Alert kind={notAdded.length > 0 ? "warning" : "success"}>
+            <span>
+              Added {plural(result.added, "song")} · {result.existing} already in your library ·{" "}
+              {notAdded.length} not added
+            </span>
+            <button type="button" className="btn btn-small" onClick={onViewLibrary}>
+              View library
+            </button>
+          </Alert>
+          {notAdded.length > 0 && (
+            <Panel title="Not added">
+              <ul className="history-list">
+                {notAdded.map((message, index) => (
+                  <li key={index}>{message}</li>
+                ))}
+              </ul>
+            </Panel>
           )}
-        </Alert>
+        </>
       )}
     </>
   );

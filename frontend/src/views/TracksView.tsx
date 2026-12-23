@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type Track } from "../api";
 import { useCan } from "../auth";
 import { formatDate } from "../format";
-import { describeSearch } from "../messages";
+import { describeSearch, errorMessage } from "../messages";
 import ConfirmDialog from "../components/ConfirmDialog";
 import SearchModal from "../components/SearchModal";
 import SortHeader from "../components/SortHeader";
@@ -18,6 +18,14 @@ import {
   type TrackSort,
   type TrackSortKey,
 } from "../trackSort";
+
+const COLUMNS: Array<{ key: TrackSortKey; label: string }> = [
+  { key: "title", label: "Title" },
+  { key: "artist", label: "Artist" },
+  { key: "album", label: "Album" },
+  { key: "status", label: "Status" },
+  { key: "added", label: "Added" },
+];
 
 export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
   const canRequest = useCan("request");
@@ -37,7 +45,7 @@ export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
       setTracks(await api.tracks());
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -68,12 +76,10 @@ export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
     setNotice(null);
     try {
       const result = await api.searchWanted(true);
-      setNotice(
-        describeSearch(result),
-      );
+      setNotice(describeSearch(result));
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setSearchingWanted(false);
     }
@@ -92,7 +98,7 @@ export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
       setNotice(`Deleted “${track.title}”.`);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     }
   }
 
@@ -105,11 +111,7 @@ export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
             <span className="page-count">{tracks.length} tracks</span>
             {canRequest && (
               <>
-                <button
-                  className="btn"
-                  onClick={autoSearch}
-                  disabled={searchingWanted}
-                >
+                <button className="btn" onClick={autoSearch} disabled={searchingWanted}>
                   <SearchIcon />
                   {searchingWanted ? "Searching…" : "Search wanted"}
                 </button>
@@ -159,41 +161,16 @@ export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
           <table className="table">
             <thead>
               <tr>
-                <SortHeader
-                  label="Title"
-                  sortKey="title"
-                  active={sort.key === "title"}
-                  dir={sort.dir}
-                  onSort={sortByColumn}
-                />
-                <SortHeader
-                  label="Artist"
-                  sortKey="artist"
-                  active={sort.key === "artist"}
-                  dir={sort.dir}
-                  onSort={sortByColumn}
-                />
-                <SortHeader
-                  label="Album"
-                  sortKey="album"
-                  active={sort.key === "album"}
-                  dir={sort.dir}
-                  onSort={sortByColumn}
-                />
-                <SortHeader
-                  label="Status"
-                  sortKey="status"
-                  active={sort.key === "status"}
-                  dir={sort.dir}
-                  onSort={sortByColumn}
-                />
-                <SortHeader
-                  label="Added"
-                  sortKey="added"
-                  active={sort.key === "added"}
-                  dir={sort.dir}
-                  onSort={sortByColumn}
-                />
+                {COLUMNS.map((column) => (
+                  <SortHeader
+                    key={column.key}
+                    label={column.label}
+                    sortKey={column.key}
+                    active={sort.key === column.key}
+                    dir={sort.dir}
+                    onSort={sortByColumn}
+                  />
+                ))}
                 <th />
               </tr>
             </thead>
@@ -231,9 +208,7 @@ export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
         </Panel>
       )}
 
-      {searchTrack && (
-        <SearchModal track={searchTrack} onClose={() => setSearchTrack(null)} />
-      )}
+      {searchTrack && <SearchModal track={searchTrack} onClose={() => setSearchTrack(null)} />}
 
       {pendingDelete && (
         <ConfirmDialog

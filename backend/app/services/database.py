@@ -85,14 +85,10 @@ def _row(entry) -> dict[str, Any]:
 
 
 def list_tables(db: Session) -> list[dict]:
-    return [
-        {"name": name, "rows": db.query(MODELS[name]).count()} for name in sorted(MODELS)
-    ]
+    return [{"name": name, "rows": db.query(MODELS[name]).count()} for name in sorted(MODELS)]
 
 
-def list_rows(
-    db: Session, table: str, search: str = "", offset: int = 0, limit: int = 50
-) -> dict:
+def list_rows(db: Session, table: str, search: str = "", offset: int = 0, limit: int = 50) -> dict:
     model = MODELS[table]
     query = db.query(model)
     needle = search.strip()
@@ -161,7 +157,7 @@ def update_row(db: Session, entry, values: dict[str, Any]) -> dict:
         db.flush()
         if entry.__tablename__ == "settings":
             # A value of the wrong type would break every page that reads settings.
-            settings_service.get_effective_settings(db)
+            settings_service.check_settings(settings_service.get_effective_settings(db))
         db.commit()
     except IntegrityError as exc:
         db.rollback()

@@ -1,15 +1,27 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { api, type Release, type Track } from "../api";
+import { errorMessage } from "../messages";
 import { formatSize, parseDate } from "../format";
 import { Alert } from "./ui";
+import { useModal } from "../useModal";
 import SortHeader, { type SortDir } from "./SortHeader";
 
 type SortKey = "title" | "indexer" | "quality" | "seeders" | "leechers" | "size" | "age";
 
+const COLUMNS: Array<{ key: SortKey; label: string }> = [
+  { key: "title", label: "Release" },
+  { key: "indexer", label: "Indexer" },
+  { key: "quality", label: "Format" },
+  { key: "seeders", label: "Seeds" },
+  { key: "leechers", label: "Leech" },
+  { key: "size", label: "Size" },
+  { key: "age", label: "Age" },
+];
+
+/** These read best from A to Z; numbers are most useful largest first. */
 const TEXT_SORTS: SortKey[] = ["title", "indexer", "quality"];
 
 function formatAge(value: string | null): string {
-  if (!value) return "—";
   const date = parseDate(value);
   if (!date) return "—";
   const days = Math.floor((Date.now() - date.getTime()) / 86_400_000);
@@ -40,11 +52,10 @@ function sortValue(release: Release, key: SortKey): string | number {
       return release.size ?? -1;
     case "age":
       return release.published_at ? Date.parse(release.published_at) || 0 : 0;
-    default:
-      return "";
   }
 }
 
+/** Finds releases for one track, to pick from or to grab the best. */
 export default function SearchModal({ track, onClose }: { track: Track; onClose: () => void }) {
   const [releases, setReleases] = useState<Release[]>([]);
   const [loading, setLoading] = useState(false);
@@ -55,7 +66,7 @@ export default function SearchModal({ track, onClose }: { track: Track; onClose:
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [grabbingId, setGrabbingId] = useState<number | null>(null);
   const [autoSearching, setAutoSearching] = useState(false);
-  const [noticeKind, setNoticeKind] = useState<"success" | "info">("success");
+  const [noticeKind, setNoticeKind] = useState<"success" | "info" | "error">("success");
 
   const runSearch = useCallback(async () => {
     setLoading(true);
@@ -66,24 +77,13 @@ export default function SearchModal({ track, onClose }: { track: Track; onClose:
       setReleases(response.releases);
       setSearched(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }
   }, [track.id]);
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previous;
-    };
-  }, [onClose]);
+  useModal(onClose);
 
   function changeSort(key: SortKey) {
     if (key === sortKey) {
@@ -111,15 +111,15 @@ export default function SearchModal({ track, onClose }: { track: Track; onClose:
   async function grab(release: Release) {
     setGrabbingId(release.id);
     setNotice(null);
-    setNoticeKind("success");
+    setError(null);
     try {
       const result = await api.grabTrack(track.id, release.id);
       setNotice(result.message);
-      setReleases((prev) =>
-        prev.map((item) => (item.id === release.id ? { ...item, grabbed: true } : item)),
-      );
+      // When the download client refuses it, it can be tried again.
+      setNoticeKind(result.release.grabbed ? "success" : "error");
+      setReleases((prev) => prev.map((item) => (item.id === release.id ? result.release : item)));
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setGrabbingId(null);
     }
@@ -136,21 +136,11 @@ export default function SearchModal({ track, onClose }: { track: Track; onClose:
       setNotice(outcome.message);
       setNoticeKind(outcome.grabbed ? "success" : "info");
       if (outcome.release) {
-        const grabbedRelease = outcome.release;
-        setReleases((prev) => {
-          const exists = prev.some((item) => item.id === grabbedRelease.id);
-          if (exists) {
-            return prev.map((item) =>
-              item.id === grabbedRelease.id
-                ? { ...item, grabbed: true }
-                : item,
-            );
-          }
-          return [{ ...grabbedRelease, grabbed: true }, ...prev];
-        });
+        const chosen = outcome.release;
+        setReleases((prev) => [chosen, ...prev.filter((item) => item.id !== chosen.id)]);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setAutoSearching(false);
     }
@@ -226,8 +216,8 @@ export default function SearchModal({ track, onClose }: { track: Track; onClose:
             <div className="empty">
               <p>Choose a search mode.</p>
               <p className="muted">
-                Interactive search lists every release so you can pick one. Auto
-                search grabs the best match immediately.
+                Interactive search lists every release so you can pick one. Auto search grabs the
+                best match immediately.
               </p>
             </div>
           )}
@@ -236,8 +226,8 @@ export default function SearchModal({ track, onClose }: { track: Track; onClose:
             <div className="empty">
               <p>No releases found for this album or track.</p>
               <p className="muted">
-                Your allowed audio qualities may be hiding results (Settings →
-                Profiles), or some indexers may be unavailable (Settings → Indexers).
+                Your allowed audio qualities may be hiding results (Settings → Profiles), or some
+                indexers may be unavailable (Settings → Indexers).
               </p>
             </div>
           )}
@@ -247,55 +237,16 @@ export default function SearchModal({ track, onClose }: { track: Track; onClose:
               <table className="release-table">
                 <thead>
                   <tr>
-                    <SortHeader
-                      label="Release"
-                      sortKey="title"
-                      active={sortKey === "title"}
-                      dir={sortDir}
-                      onSort={changeSort}
-                    />
-                    <SortHeader
-                      label="Indexer"
-                      sortKey="indexer"
-                      active={sortKey === "indexer"}
-                      dir={sortDir}
-                      onSort={changeSort}
-                    />
-                    <SortHeader
-                      label="Format"
-                      sortKey="quality"
-                      active={sortKey === "quality"}
-                      dir={sortDir}
-                      onSort={changeSort}
-                    />
-                    <SortHeader
-                      label="Seeds"
-                      sortKey="seeders"
-                      active={sortKey === "seeders"}
-                      dir={sortDir}
-                      onSort={changeSort}
-                    />
-                    <SortHeader
-                      label="Leech"
-                      sortKey="leechers"
-                      active={sortKey === "leechers"}
-                      dir={sortDir}
-                      onSort={changeSort}
-                    />
-                    <SortHeader
-                      label="Size"
-                      sortKey="size"
-                      active={sortKey === "size"}
-                      dir={sortDir}
-                      onSort={changeSort}
-                    />
-                    <SortHeader
-                      label="Age"
-                      sortKey="age"
-                      active={sortKey === "age"}
-                      dir={sortDir}
-                      onSort={changeSort}
-                    />
+                    {COLUMNS.map((column) => (
+                      <SortHeader
+                        key={column.key}
+                        label={column.label}
+                        sortKey={column.key}
+                        active={sortKey === column.key}
+                        dir={sortDir}
+                        onSort={changeSort}
+                      />
+                    ))}
                     <th />
                   </tr>
                 </thead>
@@ -337,8 +288,7 @@ export default function SearchModal({ track, onClose }: { track: Track; onClose:
               </table>
             </div>
           )}
-
-          </div>
+        </div>
 
         <footer className="modal-footer">
           <button type="button" className="btn" onClick={onClose}>

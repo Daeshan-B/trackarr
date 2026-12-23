@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 def match_release_to_track(title: str, tracks: list[Track]) -> Track | None:
-    """Match an indexer release title to a wanted/monitored track."""
+    """Match an indexer release title to a wanted track."""
     if not normalize(title):
         return None
     for track in tracks:
@@ -34,10 +34,8 @@ def match_release_to_track(title: str, tracks: list[Track]) -> Track | None:
 def sync_rss(db: Session) -> dict:
     """Check every enabled indexer's feed for releases matching wanted tracks."""
     stats = {"items": 0, "stored": 0, "grabbed": 0, "errors": []}
-    indexers_list = (
-        db.query(Indexer).filter(Indexer.enabled.is_(True)).order_by(Indexer.name).all()
-    )
-    tracks = db.query(Track).filter(Track.status.in_(["wanted", "monitored"])).all()
+    indexers_list = db.query(Indexer).filter(Indexer.enabled.is_(True)).order_by(Indexer.name).all()
+    tracks = db.query(Track).filter(Track.status == "wanted").all()
     settings = settings_service.get_effective_settings(db)
     categories = indexers.parse_categories(settings.categories)
     allowed = parse_allowed(settings.allowed_qualities)
@@ -74,8 +72,8 @@ def sync_rss(db: Session) -> dict:
                 continue
             try:
                 chosen, _ = grab_best_release(db, track, releases, settings)
-                stats["grabbed"] += chosen is not None
-            except Exception as exc:  # noqa: BLE001
+                stats["grabbed"] += chosen is not None and chosen.grabbed
+            except Exception as exc:
                 db.rollback()
                 stats["errors"].append(f"{track.title}: grab failed: {exc}")
     return stats
@@ -92,7 +90,8 @@ def choose_release(releases: list[Release], settings) -> Release | None:
     candidates = [
         r
         for r in releases
-        if (r.seeders or 0) >= settings.min_seeders
+        # Usenet releases have no seeders to count.
+        if (r.seeders is None or r.seeders >= settings.min_seeders)
         and r.download_status not in downloads.GIVEN_UP
     ]
     if not candidates:
@@ -100,25 +99,17 @@ def choose_release(releases: list[Release], settings) -> Release | None:
 
     language = (settings.preferred_language or "any").lower()
     if language not in ("", "any"):
-        matches = [
-            r for r in candidates if detect_language(r.title or "") == language
-        ]
+        matches = [r for r in candidates if detect_language(r.title or "") == language]
         if matches:
             candidates = matches
 
-    singles = [
-        r
-        for r in candidates
-        if detect_release_type(r.title or "") not in ("ep", "album")
-    ]
+    singles = [r for r in candidates if detect_release_type(r.title or "") not in ("ep", "album")]
     if singles:
         candidates = singles
 
     preferred = (settings.preferred_format or "any").lower()
     if preferred not in ("", "any"):
-        matches = [
-            r for r in candidates if r.quality and preferred in r.quality.lower()
-        ]
+        matches = [r for r in candidates if r.quality and preferred in r.quality.lower()]
         if matches:
             candidates = matches
 
@@ -139,13 +130,7 @@ def grab_best_release(
         return None, "No release met the minimum seeders and preferences."
 
     indexers.grab_release(db, track, chosen.id)
-    status = downloads.send_release(db, chosen)
-    if status == "no_client":
-        message = "Auto-grabbed (no download client configured)."
-    elif status.startswith("error:"):
-        message = f"Auto-grabbed, send failed: {status[6:].strip()}"
-    else:
-        message = f"Auto-grabbed and sent to {status}."
+    message = downloads.describe_send(downloads.send_release(db, chosen))
     db.add(History(track_id=track.id, event="auto_grab", message=message))
     db.commit()
     return chosen, message
@@ -158,43 +143,28 @@ def search_and_grab(db: Session, track: Track) -> dict:
     search interval or the global ``auto_grab`` setting, because the user
     explicitly asked for it while adding the track.
     """
+    outcome = {"found": 0, "grabbed": 0, "errors": [], "release": None}
     settings = settings_service.get_effective_settings(db)
     try:
         releases, errors = indexers.search_track(db, track)
-    except Exception as exc:  # noqa: BLE001
-        return {
-            "found": 0,
-            "grabbed": 0,
-            "errors": [str(exc)],
-            "release": None,
-            "message": f"Search failed: {exc}",
-        }
+    except Exception as exc:
+        db.rollback()
+        logger.exception("Search failed for track %s", track.id)
+        return {**outcome, "errors": [str(exc)], "message": f"Search failed: {exc}"}
 
+    outcome.update(found=len(releases), errors=errors)
     if not releases:
-        return {
-            "found": 0,
-            "grabbed": 0,
-            "errors": errors,
-            "release": None,
-            "message": "No releases found for this track.",
-        }
+        return {**outcome, "message": "No releases found for this track."}
 
     try:
         chosen, message = grab_best_release(db, track, releases, settings)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         db.rollback()
-        return {
-            "found": len(releases),
-            "grabbed": 0,
-            "errors": [*errors, str(exc)],
-            "release": None,
-            "message": f"Auto-grab failed: {exc}",
-        }
-
+        logger.exception("Auto-grab failed for track %s", track.id)
+        return {**outcome, "errors": [*errors, str(exc)], "message": f"Auto-grab failed: {exc}"}
     return {
-        "found": len(releases),
-        "grabbed": 1 if chosen is not None else 0,
-        "errors": errors,
+        **outcome,
+        "grabbed": int(chosen is not None and chosen.grabbed),
         "release": chosen,
         "message": message,
     }
@@ -210,12 +180,7 @@ def search_wanted(db: Session, force: bool = False) -> dict:
     """
     settings = settings_service.get_effective_settings(db)
     stats = {"searched": 0, "found": 0, "grabbed": 0, "downloading": 0, "errors": []}
-    tracks = (
-        db.query(Track)
-        .filter(Track.status.in_(["wanted", "monitored"]))
-        .order_by(Track.added_at)
-        .all()
-    )
+    tracks = db.query(Track).filter(Track.status == "wanted").order_by(Track.added_at).all()
     in_progress = downloads.tracks_in_progress(db)
     now = utcnow()
 
@@ -230,7 +195,8 @@ def search_wanted(db: Session, force: bool = False) -> dict:
 
         try:
             releases, errors = indexers.search_track(db, track)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
+            db.rollback()
             stats["errors"].append(f"{track.title}: {exc}")
             continue
 
@@ -241,9 +207,8 @@ def search_wanted(db: Session, force: bool = False) -> dict:
         if settings.auto_grab and releases:
             try:
                 chosen, _ = grab_best_release(db, track, releases, settings)
-                if chosen is not None:
-                    stats["grabbed"] += 1
-            except Exception as exc:  # noqa: BLE001
+                stats["grabbed"] += chosen is not None and chosen.grabbed
+            except Exception as exc:
                 db.rollback()
                 stats["errors"].append(f"{track.title}: grab failed: {exc}")
 

@@ -124,9 +124,7 @@ def test_indexer_crud_and_test(env: None) -> None:
         assert client.get("/api/v1/indexers").json() == []
 
 
-def test_search_track_uses_global_categories(
-    env: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_search_track_uses_global_categories(env: None, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[list[int] | None] = []
 
     class CapturingTorznab:
@@ -192,14 +190,10 @@ def test_search_refreshes_existing_releases(env: None) -> None:
         second = client.post(f"/api/v1/tracks/{track_id}/search").json()
         assert len(first["releases"]) == 2
         assert len(second["releases"]) == 2
-        assert {r["id"] for r in first["releases"]} == {
-            r["id"] for r in second["releases"]
-        }
+        assert {r["id"] for r in first["releases"]} == {r["id"] for r in second["releases"]}
 
 
-def test_search_updates_existing_release_stats(
-    env: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_search_updates_existing_release_stats(env: None, monkeypatch: pytest.MonkeyPatch) -> None:
     class MutableTorznab:
         seeders = 5
 
@@ -226,9 +220,7 @@ def test_search_updates_existing_release_stats(
         assert second[0]["seeders"] == 42
 
 
-def test_search_falls_back_to_title_only(
-    env: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_search_falls_back_to_title_only(env: None, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[str] = []
 
     class TitleOnlyTorznab:
@@ -258,9 +250,7 @@ def test_search_falls_back_to_title_only(
         assert "Test Song" in seen
 
 
-def test_search_falls_back_without_categories(
-    env: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_search_falls_back_without_categories(env: None, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[list[int] | None] = []
 
     class CategorySensitiveTorznab:
@@ -303,9 +293,7 @@ def test_search_reports_indexer_errors(monkeypatch: pytest.MonkeyPatch) -> None:
         assert "boom" in response.json()["errors"][0]
 
 
-def test_search_filters_unrelated_title_matches(
-    env: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_search_filters_unrelated_title_matches(env: None, monkeypatch: pytest.MonkeyPatch) -> None:
     """A title-only fallback must not return "Test Songify" for "Test Song"."""
 
     class NoisyTorznab:
@@ -328,14 +316,10 @@ def test_search_filters_unrelated_title_matches(
         _add_indexer(client)
 
         releases = client.post(f"/api/v1/tracks/{track_id}/search").json()["releases"]
-        assert [release["title"] for release in releases] == [
-            "Test Artist - Test Song [FLAC]"
-        ]
+        assert [release["title"] for release in releases] == ["Test Artist - Test Song [FLAC]"]
 
 
-def test_search_title_fallback_requires_artist(
-    env: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_search_title_fallback_requires_artist(env: None, monkeypatch: pytest.MonkeyPatch) -> None:
     """When falling back to title-only, an unrelated artist is not a match."""
 
     class OtherArtistTorznab:
@@ -371,12 +355,10 @@ def test_auto_search_grabs_best_release(env: None) -> None:
         assert body["found"] == 2
         assert body["grabbed"] == 1
         assert body["release"] is not None
-        assert "Auto-grabbed" in body["message"]
+        assert "Grab" in body["message"]
 
 
-def test_search_prefers_album_release(
-    env: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_search_prefers_album_release(env: None, monkeypatch: pytest.MonkeyPatch) -> None:
     """An album torrent that doesn't mention the track title still matches."""
 
     class AlbumTorznab:
@@ -398,9 +380,7 @@ def test_search_prefers_album_release(
         _add_indexer(client)
 
         releases = client.post(f"/api/v1/tracks/{track_id}/search").json()["releases"]
-        assert [release["title"] for release in releases] == [
-            "Test Artist - Test Album [FLAC]"
-        ]
+        assert [release["title"] for release in releases] == ["Test Artist - Test Album [FLAC]"]
 
 
 def test_grab_release(env: None) -> None:

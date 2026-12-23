@@ -56,9 +56,7 @@ _PRESET_GROUPS = {
     ],
 }
 PRESETS = {
-    preset: [
-        quality for name, names in QUALITY_GROUPS if name in groups for quality in names
-    ]
+    preset: [quality for name, names in QUALITY_GROUPS if name in groups for quality in names]
     for preset, groups in _PRESET_GROUPS.items()
 }
 

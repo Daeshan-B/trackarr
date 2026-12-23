@@ -1,3 +1,5 @@
+"""Database connection and sessions."""
+
 from collections.abc import Iterator
 
 from sqlalchemy import create_engine, event
@@ -25,6 +27,7 @@ def _set_sqlite_pragmas(dbapi_connection, connection_record) -> None:
         cursor.execute("PRAGMA foreign_keys=ON")
     finally:
         cursor.close()
+
 
 # ``SessionLocal`` keeps one session per thread for the scheduler and tests,
 # which run one session per thread and close it themselves.

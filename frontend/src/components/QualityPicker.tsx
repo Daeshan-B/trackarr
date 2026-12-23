@@ -3,6 +3,7 @@ import { Panel } from "./ui";
 
 const ANY = "any";
 
+/** Chooses which audio qualities are allowed. ``value`` is "any" or a comma-separated list. */
 export default function QualityPicker({
   options,
   value,
@@ -53,8 +54,8 @@ export default function QualityPicker({
           </select>
         </label>
         <p className="field-hint field-wide">
-          Only ticked qualities appear in searches and get grabbed. Videos, books and
-          other non-audio releases are always hidden.
+          Only ticked qualities appear in searches and get grabbed. Videos, books and other
+          non-audio releases are always hidden.
         </p>
       </div>
 

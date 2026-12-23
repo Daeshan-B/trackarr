@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api, type User } from "../api";
+import { errorMessage } from "../messages";
 import LoginForm from "../components/LoginForm";
 import { Alert } from "../components/ui";
 
@@ -27,7 +28,7 @@ export function SetupView({
   return (
     <LoginPage>
       <h1>Welcome to Trackarr</h1>
-      <p className="muted">Choose your own username and password to continue.</p>
+      <p className="muted">Tell us your name and choose your own login to continue.</p>
       <LoginForm user={user} onSaved={onDone} />
       <button type="button" className="link-button" onClick={onSignOut}>
         Sign out
@@ -49,7 +50,7 @@ export default function LoginView({ onSignedIn }: { onSignedIn: (user: User) => 
     try {
       onSignedIn(await api.login(username, password));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
       setBusy(false);
     }
   }

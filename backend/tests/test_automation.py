@@ -167,7 +167,7 @@ def test_search_and_grab_grabs_best_release(
     assert outcome["found"] == 1
     assert outcome["grabbed"] == 1
     assert outcome["release"] is not None
-    assert "Auto-grabbed" in outcome["message"]
+    assert "Grab" in outcome["message"]
 
 
 def test_search_wanted_force_ignores_interval(monkeypatch: pytest.MonkeyPatch) -> None:

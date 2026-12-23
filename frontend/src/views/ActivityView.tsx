@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type HistoryEntry } from "../api";
+import { errorMessage } from "../messages";
 import { Alert, Empty, PageHeader, Panel } from "../components/ui";
 import { formatDateTime } from "../format";
 import { RefreshIcon } from "../components/Icons";
@@ -15,7 +16,7 @@ export default function ActivityView() {
       setEntries(await api.history(100));
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { SIGNED_OUT_EVENT, api, type Permission, type SystemStatus, type User } from "./api";
-import { UserContext, isAllowed } from "./auth";
+import { errorMessage } from "./messages";
+import { UserContext, isAllowed, nameOf } from "./auth";
 import AccountView from "./views/AccountView";
 import ActivityView from "./views/ActivityView";
 import AddTrackView from "./views/AddTrackView";
@@ -63,7 +64,7 @@ export default function App() {
     api
       .me()
       .then(setUser)
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+      .catch((err) => setError(errorMessage(err)));
     const onSignedOut = () => setUser(null);
     window.addEventListener(SIGNED_OUT_EVENT, onSignedOut);
     return () => window.removeEventListener(SIGNED_OUT_EVENT, onSignedOut);
@@ -75,9 +76,7 @@ export default function App() {
   }, []);
 
   if (user === undefined) {
-    return (
-      <p className="loading">{error ? `Could not reach Trackarr: ${error}` : "Loading…"}</p>
-    );
+    return <p className="loading">{error ? `Could not reach Trackarr: ${error}` : "Loading…"}</p>;
   }
   if (user === null) return <LoginView onSignedIn={setUser} />;
   if (user.must_change) return <SetupView user={user} onDone={setUser} onSignOut={signOut} />;
@@ -101,7 +100,10 @@ function Shell({
   const [status, setStatus] = useState<SystemStatus | null>(null);
 
   useEffect(() => {
-    api.status().then(setStatus).catch(() => undefined);
+    api
+      .status()
+      .then(setStatus)
+      .catch(() => undefined);
   }, []);
 
   return (
@@ -133,7 +135,7 @@ function Shell({
             onClick={() => setView("account")}
           >
             <UsersIcon />
-            <span>{user.username}</span>
+            <span>{nameOf(user)}</span>
           </button>
           <button type="button" className="link-button" onClick={onSignOut}>
             Sign out
@@ -142,8 +144,8 @@ function Shell({
         <div className="sidebar-status">
           {status ? (
             <>
-              <span className={`dot dot-${status.status === "ok" ? "ok" : "bad"}`} />
-              v{status.version} · {status.status}
+              <span className={`dot dot-${status.status === "ok" ? "ok" : "bad"}`} />v
+              {status.version} · {status.status}
             </>
           ) : (
             <>
@@ -159,14 +161,12 @@ function Shell({
         {view === "tracks" && <TracksView onAddTrack={() => setView("add")} />}
         {view === "albums" && <AlbumsView />}
         {view === "add" && <AddTrackView onViewLibrary={() => setView("tracks")} />}
-        {view === "import" && <ImportView onImported={() => setView("tracks")} />}
+        {view === "import" && <ImportView onViewLibrary={() => setView("tracks")} />}
         {view === "downloads" && <DownloadsView />}
         {view === "activity" && <ActivityView />}
         {view === "artists" && <ArtistsView />}
         {view === "settings" && <SettingsView onUserChanged={onUserChanged} />}
-        {view === "account" && (
-          <AccountView onChanged={onUserChanged} onSignOut={onSignOut} />
-        )}
+        {view === "account" && <AccountView onChanged={onUserChanged} onSignOut={onSignOut} />}
       </main>
     </div>
   );

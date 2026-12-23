@@ -153,11 +153,15 @@ def add_track_from_recording(
     recording = client.get_recording(recording_mbid)
 
     display_artist, credits = artist_credit(recording)
-    primary = credits[0] if credits else {
-        "mbid": None,
-        "name": display_artist or "Unknown Artist",
-        "sort_name": None,
-    }
+    primary = (
+        credits[0]
+        if credits
+        else {
+            "mbid": None,
+            "name": display_artist or "Unknown Artist",
+            "sort_name": None,
+        }
+    )
     artist = get_or_create_artist(
         db, primary.get("mbid"), primary.get("name"), primary.get("sort_name")
     )
