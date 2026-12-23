@@ -6,6 +6,14 @@
 
 <p align="center">Get the songs you want, without downloading the whole album.</p>
 
+<p align="center">
+  <a href="https://github.com/Daeshan-B/trackarr/releases"><img src="https://img.shields.io/github/v/release/Daeshan-B/trackarr?label=release&color=7c3aed" alt="Latest release"></a>
+  <a href="https://github.com/Daeshan-B/trackarr/actions"><img src="https://img.shields.io/github/actions/workflow/status/Daeshan-B/trackarr/docker.yml?branch=main&label=build" alt="Build status"></a>
+  <a href="https://github.com/Daeshan-B/trackarr/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Daeshan-B/trackarr?color=7c3aed" alt="License"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/linux-amd64%20%7C%20arm64-7c3aed" alt="Linux amd64 and arm64"></a>
+  <a href="https://github.com/Daeshan-B/trackarr/pkgs/container/trackarr"><img src="https://img.shields.io/badge/docker-ghcr.io%2Fdaeshan--b%2Ftrackarr-7c3aed" alt="Docker image"></a>
+</p>
+
 Pick a song and Trackarr finds it, downloads it, tags it and files it neatly in your
 music folder. If you like Sonarr, Radarr or Lidarr, you'll feel at home: Trackarr is
 the same idea, built around single tracks.
@@ -39,6 +47,9 @@ the same idea, built around single tracks.
 - [qBittorrent](https://www.qbittorrent.org/) or [SABnzbd](https://sabnzbd.org/)
 
 Picking a single song out of an album works with qBittorrent.
+
+Trackarr runs on **Linux** in Docker — the published image is built for both `amd64` and
+`arm64` (Raspberry Pi included). It works the same way on macOS and Windows.
 
 ## Install
 

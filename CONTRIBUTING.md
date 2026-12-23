@@ -61,6 +61,18 @@ cd frontend && npm run check && npm run build
 
 `ruff format app tests` and `npm run format` fix the layout for you.
 
+## Keep secrets out
+
+Your `config/`, `music/` and `downloads/` folders and any `.env` file are already ignored,
+so they never get committed. A pre-push hook double-checks this and refuses to push if a
+database, private key or API token is about to be published:
+
+```bash
+./scripts/install-hooks.sh
+```
+
+The same check runs in CI on every push and pull request.
+
 ## Good to know
 
 - **Add a test** for every bug you fix. Tests never touch the internet or real files.
