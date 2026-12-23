@@ -64,7 +64,7 @@ jobs:
         with:
           images: |
             ${{ env.IMAGE }}
-            ${{ secrets.DOCKERHUB_USERNAME || 'daeshan' }}/trackarr
+            ${{ secrets.DOCKERHUB_USERNAME || 'dabuseck' }}/trackarr
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}

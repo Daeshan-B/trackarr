@@ -1,6 +1,6 @@
 services:
   trackarr:
-    image: daeshan/trackarr:latest
+    image: dabuseck/trackarr:latest
     # Also on GitHub: ghcr.io/daeshan-b/trackarr:latest
     # Only used by "docker compose up --build", to run your own changes.
     build: .

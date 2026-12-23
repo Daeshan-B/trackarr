@@ -11,7 +11,7 @@
   <a href="https://github.com/Daeshan-B/trackarr/actions"><img src="https://img.shields.io/github/actions/workflow/status/Daeshan-B/trackarr/docker.yml?branch=main&label=build" alt="Build status"></a>
   <a href="https://github.com/Daeshan-B/trackarr/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Daeshan-B/trackarr?color=7c3aed" alt="License"></a>
   <a href="#install"><img src="https://img.shields.io/badge/linux-amd64%20%7C%20arm64-7c3aed" alt="Linux amd64 and arm64"></a>
-  <a href="https://hub.docker.com/r/daeshan/trackarr"><img src="https://img.shields.io/badge/docker-daeshan%2Ftrackarr-7c3aed" alt="Docker image"></a>
+  <a href="https://hub.docker.com/r/dabuseck/trackarr"><img src="https://img.shields.io/badge/docker-dabuseck%2Ftrackarr-7c3aed" alt="Docker image"></a>
 </p>
 
 Pick a song and Trackarr finds it, downloads it, tags it and files it neatly in your
@@ -53,7 +53,7 @@ Trackarr runs on **Linux** in Docker — the published image is built for both `
 
 ## Install
 
-The image is on Docker Hub (`daeshan/trackarr`) and GitHub (`ghcr.io/daeshan-b/trackarr`).
+The image is on Docker Hub (`dabuseck/trackarr`) and GitHub (`ghcr.io/daeshan-b/trackarr`).
 
 ```bash
 mkdir trackarr && cd trackarr
@@ -67,7 +67,7 @@ Or run it straight from Docker Hub:
 docker run -d --name trackarr -p 8686:8686 \
   -e PUID=1000 -e PGID=1000 -e TZ=UTC \
   -v ./config:/config -v ./downloads:/downloads -v ./music:/music \
-  daeshan/trackarr:latest
+  dabuseck/trackarr:latest
 ```
 
 Then open **http://localhost:8686**.
