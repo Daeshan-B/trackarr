@@ -71,7 +71,7 @@ def test_every_route_needs_an_account(client) -> None:
         url = path.replace("{table}", "tracks")
         for name in ("track_id", "album_id", "artist_id", "torrent_id", "row_id", "user_id"):
             url = url.replace(f"{{{name}}}", "1")
-        url = url.replace("{indexer_id}", "1").replace("{client_id}", "1")
+        url = url.replace("{indexer_id}", "1").replace("{client_id}", "1").replace("{item_id}", "x")
         assert client.request(method, url).status_code == 401, (method, path)
         checked += 1
     assert checked > 45

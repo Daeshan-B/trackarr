@@ -99,20 +99,7 @@ def clean_metadata(db: Session) -> dict:
 
 
 def _find_empty(db: Session) -> tuple[list[Track], list[Album], list[Artist], int]:
-    live = downloads.list_downloads(db)
-    in_client = {item["id"] for item in live["items"]}
-    # When a client cannot be asked, assume its downloads are still running.
-    unsure = bool(live["errors"])
-
-    def is_downloading(track: Track) -> bool:
-        return any(
-            release.download_id
-            and (
-                release.download_id in in_client
-                or (unsure and release.download_status in ("queued", "selecting"))
-            )
-            for release in track.releases
-        )
+    is_downloading = downloads.tracks_in_progress(db)
 
     tracks: list[Track] = []
     kept: list[Track] = []

@@ -7,6 +7,7 @@ class DownloadOut(BaseModel):
     id: str
     name: str
     client: str
+    client_id: int
     status: str
     progress: float
     size: int
@@ -20,7 +21,13 @@ class DownloadOut(BaseModel):
     upload_speed: int = 0
     uploaded: int = 0
     ratio: float | None = None
+    added_at: int | None = None
     tracks: list[TrackOut] = []
+
+
+class RetryResult(BaseModel):
+    replaced: int
+    message: str
 
 
 class DownloadErrorOut(BaseModel):

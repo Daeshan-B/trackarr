@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type Permission, type User, type UserForm } from "../api";
 import { PERMISSIONS, useUser } from "../auth";
+import { formatDateTime } from "../format";
 import ConfirmDialog from "./ConfirmDialog";
 import { PlusIcon } from "./Icons";
 import { Alert, Panel } from "./ui";
@@ -201,9 +202,7 @@ export default function UsersPanel({ onSelfChanged }: { onSelfChanged: (user: Us
                   </td>
                   <td>{access(user)}</td>
                   <td className="muted">
-                    {user.last_login_at
-                      ? new Date(`${user.last_login_at}Z`).toLocaleString()
-                      : "Never"}
+                    {user.last_login_at ? formatDateTime(user.last_login_at) : "Never"}
                   </td>
                   <td>
                     <div className="row-actions">

@@ -18,7 +18,7 @@ the same idea, built around single tracks.
 - **Downloads just that song**, even when the torrent holds the full album.
 - **Remembers the album**, so you can go back and request more songs from it later.
 - **Keeps your library tidy** with proper names, tags, cover art and folders.
-- **Keeps looking** for songs that aren't available yet.
+- **Keeps looking** for songs that aren't available yet, and switches when a download gets stuck.
 - **Imports your lists** from a CSV or JSON file.
 - **Has user accounts**, so you choose who can download, delete or change settings.
 
@@ -91,7 +91,8 @@ Trackarr creates three folders:
 - **Pick a download yourself:** open **Tracks**, then click **Search** next to the song.
 - **Get more from an album:** open **Albums**, click the album and request more songs.
   They're listed once you've downloaded something from that album's torrent.
-- **Check progress:** open **Downloads**.
+- **Check progress:** open **Downloads**. Group by artist or album, cancel a download, or
+  click **Try another** if one is stuck.
 - **Clean up:** **Settings → Maintenance** fixes album details and removes songs that never
   downloaded.
 
@@ -113,6 +114,7 @@ choose their own login the first time they sign in. Everyone shares the same lib
 | Problem | Try this |
 |---------|----------|
 | A download shows an error | Check **Download folder on the client** (see the tips above). |
+| A download is stuck | Click **Try another**. Trackarr also does this by itself after 6 hours. |
 | Finished downloads don't appear | Make sure your client saves into Trackarr's `downloads` folder. |
 | No results for a song | Check **Settings → Indexers** for indexers with errors. |
 | You forgot your password | Ask an admin to reset it. If you're the only admin, run `docker exec trackarr python -m app.reset_admin`. |

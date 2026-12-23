@@ -98,8 +98,3 @@ class HistoryOut(BaseModel):
     # The model stores this as ``created_at``; the API exposes ``added_at`` for
     # consistency with the rest of the activity feed.
     added_at: datetime = Field(validation_alias=AliasChoices("created_at", "added_at"))
-
-
-class ArtistUpdate(BaseModel):
-    monitored: bool | None = None
-    name: str | None = None

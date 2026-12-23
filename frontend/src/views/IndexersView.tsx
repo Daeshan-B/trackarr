@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type Indexer, type IndexerTestResult } from "../api";
+import { parseDate } from "../format";
 import ConfirmDialog from "../components/ConfirmDialog";
 import ProwlarrPanel from "../components/ProwlarrPanel";
 import { Alert, Empty, PageHeader, Panel } from "../components/ui";
@@ -29,8 +30,8 @@ const STATUS_BADGE: Record<StatusKey, string> = {
 
 function formatChecked(value: string | null): string {
   if (!value) return "";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
+  const date = parseDate(value);
+  return !date ? "" : date.toLocaleString();
 }
 
 export default function IndexersView({ embedded = false }: { embedded?: boolean }) {

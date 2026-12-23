@@ -94,6 +94,11 @@ class SabnzbdClient(DownloadClientBase):
             raise DownloadClientError("SABnzbd rejected the NZB")
         return nzo_ids[0]
 
+    def remove(self, item_id: str, delete_files: bool) -> None:
+        # A job is in one of the two lists; removing it from the other is a no-op.
+        for mode in ("queue", "history"):
+            self._request(mode, name="delete", value=item_id, del_files=int(delete_files))
+
     def completed_items(self, category: str | None = None) -> list[DownloadItem]:
         data = self._request("history", limit=200)
         slots = (data.get("history") or {}).get("slots") or []

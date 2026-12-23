@@ -22,7 +22,7 @@ export const TRACK_SORTS: Array<TrackSort & { label: string }> = [
 ];
 
 const STORAGE_KEY = "trackarr.trackSort";
-const STATUS_ORDER = ["wanted", "monitored", "skipped", "imported"];
+const STATUS_ORDER = ["wanted", "skipped", "imported"];
 
 export function sortId({ key, dir }: TrackSort): string {
   return `${key}-${dir}`;

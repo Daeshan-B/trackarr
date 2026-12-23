@@ -33,7 +33,7 @@ def match_release_to_track(title: str, tracks: list[Track]) -> Track | None:
 
 def sync_rss(db: Session) -> dict:
     """Check every enabled indexer's feed for releases matching wanted tracks."""
-    stats = {"items": 0, "stored": 0, "errors": []}
+    stats = {"items": 0, "stored": 0, "grabbed": 0, "errors": []}
     indexers_list = (
         db.query(Indexer).filter(Indexer.enabled.is_(True)).order_by(Indexer.name).all()
     )
@@ -41,6 +41,7 @@ def sync_rss(db: Session) -> dict:
     settings = settings_service.get_effective_settings(db)
     categories = indexers.parse_categories(settings.categories)
     allowed = parse_allowed(settings.allowed_qualities)
+    new_releases: dict[Track, list[Release]] = {}
 
     for indexer in indexers_list:
         try:
@@ -63,8 +64,20 @@ def sync_rss(db: Session) -> dict:
             release = indexers.store_release(db, track, indexer, item)
             if release is not None:
                 stats["stored"] += 1
+                new_releases.setdefault(track, []).append(release)
 
     db.commit()
+    if settings.auto_grab and new_releases:
+        in_progress = downloads.tracks_in_progress(db)
+        for track, releases in new_releases.items():
+            if in_progress(track):
+                continue
+            try:
+                chosen, _ = grab_best_release(db, track, releases, settings)
+                stats["grabbed"] += chosen is not None
+            except Exception as exc:  # noqa: BLE001
+                db.rollback()
+                stats["errors"].append(f"{track.title}: grab failed: {exc}")
     return stats
 
 
@@ -76,7 +89,12 @@ def choose_release(releases: list[Release], settings) -> Release | None:
     A filter is only applied when it leaves at least one candidate, so an
     unusual release can still be grabbed instead of returning nothing.
     """
-    candidates = [r for r in releases if (r.seeders or 0) >= settings.min_seeders]
+    candidates = [
+        r
+        for r in releases
+        if (r.seeders or 0) >= settings.min_seeders
+        and r.download_status not in downloads.GIVEN_UP
+    ]
     if not candidates:
         return None
 
@@ -182,20 +200,29 @@ def search_and_grab(db: Session, track: Track) -> dict:
     }
 
 
-def search_wanted(db: Session, force: bool = False, status: str = "wanted") -> dict:
-    """Search tracks with ``status`` that are due, optionally auto-grabbing.
+def search_wanted(db: Session, force: bool = False) -> dict:
+    """Search wanted tracks that are due, optionally auto-grabbing.
+
+    Tracks that are already downloading are left alone.
 
     ``force`` ignores the wanted-search interval, which is what the manual
     "Search" button should do.
     """
     settings = settings_service.get_effective_settings(db)
-    stats = {"searched": 0, "found": 0, "grabbed": 0, "errors": []}
+    stats = {"searched": 0, "found": 0, "grabbed": 0, "downloading": 0, "errors": []}
     tracks = (
-        db.query(Track).filter(Track.status == status).order_by(Track.added_at).all()
+        db.query(Track)
+        .filter(Track.status.in_(["wanted", "monitored"]))
+        .order_by(Track.added_at)
+        .all()
     )
+    in_progress = downloads.tracks_in_progress(db)
     now = utcnow()
 
     for track in tracks:
+        if in_progress(track):
+            stats["downloading"] += 1
+            continue
         if not force and track.last_searched_at:
             age = now - track.last_searched_at
             if age < timedelta(hours=settings.wanted_search_interval_hours):

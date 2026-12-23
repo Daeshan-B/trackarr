@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type Release, type Track } from "../api";
-import { formatSize } from "../format";
+import { formatSize, parseDate } from "../format";
 import { Alert } from "./ui";
 import SortHeader, { type SortDir } from "./SortHeader";
 
@@ -10,8 +10,8 @@ const TEXT_SORTS: SortKey[] = ["title", "indexer", "quality"];
 
 function formatAge(value: string | null): string {
   if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
+  const date = parseDate(value);
+  if (!date) return "—";
   const days = Math.floor((Date.now() - date.getTime()) / 86_400_000);
   if (days <= 0) return "today";
   if (days === 1) return "1 day";

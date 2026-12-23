@@ -34,7 +34,7 @@ SECRET_COLUMNS = {"api_key", "password"}
 
 # Free-text columns where any other value would confuse the rest of the app.
 CHOICES = {
-    ("tracks", "status"): ["wanted", "monitored", "imported", "skipped"],
+    ("tracks", "status"): ["wanted", "imported", "skipped"],
     ("download_clients", "type"): ["qbittorrent", "sabnzbd"],
 }
 

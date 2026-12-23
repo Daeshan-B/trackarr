@@ -186,25 +186,6 @@ def test_search_wanted_force_ignores_interval(monkeypatch: pytest.MonkeyPatch) -
     assert automation.search_wanted(db, force=True)["searched"] == 1
 
 
-def test_search_wanted_can_target_monitored(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(indexer_service, "TorznabClient", FakeTorznab)
-    settings = get_settings()
-    monkeypatch.setattr(settings, "auto_grab", False)
-
-    db = SessionLocal()
-    track = seed_track(db)
-    track.status = "monitored"
-    db.commit()
-    _add_indexer(db)
-
-    assert automation.search_wanted(db, force=True)["searched"] == 0
-    assert (
-        automation.search_wanted(db, force=True, status="monitored")["searched"] == 1
-    )
-
-
 def test_sync_rss_stores_matching_releases(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(automation, "TorznabClient", FakeTorznab)
     db = SessionLocal()

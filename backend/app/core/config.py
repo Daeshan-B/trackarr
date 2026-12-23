@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Trackarr"
-    app_version: str = "0.1.0"
+    app_version: str = "1.0.0"
     environment: str = "production"
 
     host: str = "0.0.0.0"
@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     database_url: str = ""
 
     # MusicBrainz requires a descriptive User-Agent and rate-limits to ~1 req/s.
-    musicbrainz_user_agent: str = "Trackarr/0.1.0 (https://github.com/Daeshan-B/trackarr)"
+    musicbrainz_user_agent: str = "Trackarr/1.0.0 (https://github.com/Daeshan-B/trackarr)"
     musicbrainz_min_interval: float = 1.0
     musicbrainz_timeout: float = 30.0
 
@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     # Automatic grabbing.
     auto_grab: bool = False
     min_seeders: int = 1
+    # Try another release when a download has not moved for this long; 0 never does.
+    stalled_timeout_hours: int = 6
     preferred_format: str = "FLAC"  # FLAC | MP3 | any
 
     def __init__(self, **data: Any) -> None:

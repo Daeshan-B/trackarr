@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type Dashboard, type HistoryEntry } from "../api";
 import { useCan } from "../auth";
+import { formatDateTime } from "../format";
+import { describeSearch, plural, sentence } from "../messages";
 import { Alert, Empty, PageHeader, Panel } from "../components/ui";
 
 export default function DashboardView() {
@@ -26,21 +28,12 @@ export default function DashboardView() {
     load();
   }, [load]);
 
-  async function run(action: string, fn: () => Promise<unknown>) {
+  async function run<T>(action: string, task: () => Promise<T>, describe: (result: T) => string) {
     setBusy(action);
     setError(null);
     setMessage(null);
     try {
-      const result = (await fn()) as Record<string, unknown>;
-      if (action === "search-wanted" || action === "search-monitored") {
-        const label =
-          action === "search-monitored" ? "Monitored search complete" : "Search complete";
-        setMessage(
-          `${label}: ${result.searched} searched, ${result.found} found, ${result.grabbed} grabbed.`,
-        );
-      } else {
-        setMessage(`${action} finished: ${JSON.stringify(result)}`);
-      }
+      setMessage(describe(await task()));
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -60,7 +53,6 @@ export default function DashboardView() {
 
       <div className="stat-grid">
         <Stat label="Wanted" value={stats?.wanted ?? 0} />
-        <Stat label="Monitored" value={stats?.monitored ?? 0} />
         <Stat label="Imported" value={stats?.imported ?? 0} />
         <Stat label="Total tracks" value={stats?.total ?? 0} />
         <Stat label="Artists" value={dashboard?.artists ?? 0} />
@@ -74,35 +66,56 @@ export default function DashboardView() {
           <button
             className="btn"
             disabled={busy === "scan-imports" || !canRequest}
-            onClick={() => run("scan-imports", api.scanImports)}
+            onClick={() => run("scan-imports", api.scanImports, (result) =>
+                sentence(
+                  [
+                    result.imported > 0 && `imported ${plural(result.imported, "song")}`,
+                    result.failed > 0 && `${result.failed} failed`,
+                    result.unmatched > 0 && `${plural(result.unmatched, "file")} not matched`,
+                  ],
+                  "Nothing new to import.",
+                ),
+              )}
           >
             {busy === "scan-imports" ? "Scanning…" : "Scan imports"}
           </button>
           <button
             className="btn"
             disabled={busy === "search-wanted" || !canRequest}
-            onClick={() => run("search-wanted", () => api.searchWanted(true))}
+            onClick={() => run("search-wanted", () => api.searchWanted(true), describeSearch)}
           >
             {busy === "search-wanted" ? "Searching…" : "Search wanted"}
           </button>
           <button
             className="btn"
-            disabled={busy === "search-monitored" || !canRequest}
-            onClick={() => run("search-monitored", api.searchMonitored)}
-          >
-            {busy === "search-monitored" ? "Searching…" : "Search monitored"}
-          </button>
-          <button
-            className="btn"
             disabled={busy === "rss-sync" || !canRequest}
-            onClick={() => run("rss-sync", api.rssSync)}
+            onClick={() => run("rss-sync", api.rssSync, (result) =>
+                sentence(
+                  [
+                    result.stored > 0 && `found ${plural(result.stored, "new release")}`,
+                    result.grabbed > 0 && `grabbed ${result.grabbed}`,
+                    result.errors.length > 0 && plural(result.errors.length, "indexer problem"),
+                  ],
+                  `Checked ${plural(result.items, "release")}; none match your wanted tracks.`,
+                ),
+              )}
           >
             {busy === "rss-sync" ? "Syncing…" : "RSS sync"}
           </button>
           <button
             className="btn"
             disabled={busy === "refresh-metadata" || !canSettings}
-            onClick={() => run("refresh-metadata", api.refreshMetadata)}
+            onClick={() => run("refresh-metadata", api.refreshMetadata, (result) =>
+                sentence(
+                  [
+                    result.albums > 0 && `refreshed ${plural(result.albums, "album")}`,
+                    result.merged > 0 && `moved ${plural(result.merged, "song")} to the right album`,
+                    result.not_found > 0 && `${result.not_found} not on MusicBrainz`,
+                    result.errors.length > 0 && plural(result.errors.length, "problem"),
+                  ],
+                  "No albums to clean up.",
+                ),
+              )}
           >
             {busy === "refresh-metadata" ? "Cleaning…" : "Clean metadata"}
           </button>
@@ -118,7 +131,7 @@ export default function DashboardView() {
               <li key={entry.id}>
                 <span className={`badge badge-${entry.event}`}>{entry.event}</span>
                 <span>{entry.message}</span>
-                <span className="muted"> {new Date(entry.added_at).toLocaleString()}</span>
+                <span className="muted"> {formatDateTime(entry.added_at)}</span>
               </li>
             ))}
           </ul>

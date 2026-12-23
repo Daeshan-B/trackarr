@@ -41,7 +41,6 @@ def dashboard(db: Session = Depends(get_db)) -> dict:
         "tracks": {
             "total": db.query(Track).count(),
             "wanted": status_counts.get("wanted", 0),
-            "monitored": status_counts.get("monitored", 0),
             "imported": status_counts.get("imported", 0),
             "skipped": status_counts.get("skipped", 0),
         },
@@ -66,13 +65,6 @@ def action_search_wanted(force: bool = False, db: Session = Depends(get_db)) -> 
     from app.services import automation
 
     return automation.search_wanted(db, force=force)
-
-
-@router.post("/system/actions/search-monitored", dependencies=[can_request])
-def action_search_monitored(force: bool = True, db: Session = Depends(get_db)) -> dict:
-    from app.services import automation
-
-    return automation.search_wanted(db, force=force, status="monitored")
 
 
 @router.post("/system/actions/rss-sync", dependencies=[can_request])

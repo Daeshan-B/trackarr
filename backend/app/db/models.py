@@ -192,7 +192,11 @@ class Release(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     grabbed: Mapped[bool] = mapped_column(Boolean, default=False)
     download_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # queued | selecting | imported | failed (gave up) | removed (by a user)
     download_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Progress at the last check, and how long it has not moved since.
+    last_downloaded: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    stalled_minutes: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     track: Mapped["Track"] = relationship(back_populates="releases")

@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.core.quality import PRESETS, QUALITY_GROUPS, parse_allowed
 from app.db.session import get_db
 from app.services import settings as service
+from app.tasks import scheduler
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -33,4 +34,6 @@ def update_settings(payload: dict, db: Session = Depends(get_db)) -> dict:
         raw = str(payload["allowed_qualities"] or ",")
         if not parse_allowed(raw):
             raise HTTPException(status_code=422, detail="Allow at least one audio quality.")
-    return service.update_settings(db, payload)
+    saved = service.update_settings(db, payload)
+    scheduler.apply_intervals(service.get_effective_settings(db))
+    return saved

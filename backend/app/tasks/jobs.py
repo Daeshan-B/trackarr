@@ -33,15 +33,26 @@ def search_wanted() -> None:
 
 
 def scan_imports() -> None:
-    from app.services import importer
+    from app.services import importer, settings
 
-    _run("Import scan", importer.scan_imports)
+    def scan(db):
+        if settings.get_effective_settings(db).auto_import:
+            return importer.scan_imports(db)
+        return None
+
+    _run("Import scan", scan)
 
 
 def select_tracks() -> None:
     from app.services import downloads
 
     _run("Track selection", downloads.finish_selections)
+
+
+def check_stalled() -> None:
+    from app.services import stalled
+
+    _run("Stalled downloads", stalled.check_stalled)
 
 
 def refresh_metadata() -> None:

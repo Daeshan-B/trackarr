@@ -10,7 +10,6 @@ export interface Artist {
   id: number;
   mbid: string | null;
   name: string;
-  monitored: boolean;
 }
 
 export interface Album {
@@ -247,6 +246,7 @@ export interface Download {
   id: string;
   name: string;
   client: string;
+  client_id: number;
   status: DownloadStatus;
   progress: number;
   size: number;
@@ -260,6 +260,8 @@ export interface Download {
   upload_speed: number;
   uploaded: number;
   ratio: number | null;
+  /** Unix seconds. */
+  added_at: number | null;
   tracks: Track[];
 }
 
@@ -277,11 +279,18 @@ export interface HistoryEntry {
   added_at: string;
 }
 
+export interface WantedSearchResult {
+  searched: number;
+  found: number;
+  grabbed: number;
+  downloading: number;
+  errors: string[];
+}
+
 export interface Dashboard {
   tracks: {
     total: number;
     wanted: number;
-    monitored: number;
     imported: number;
     skipped: number;
   };
@@ -298,6 +307,7 @@ export interface Settings {
   categories: string;
   allowed_qualities: string;
   min_seeders: number;
+  stalled_timeout_hours: number;
   preferred_format: string;
   preferred_language: string;
   naming_format: string;
@@ -450,16 +460,11 @@ export const api = {
       { method: "POST" },
     ),
   searchWanted: (force = false) =>
-    request<{ searched: number; found: number; grabbed: number; errors: string[] }>(
+    request<WantedSearchResult>(
       `/api/v1/system/actions/search-wanted${force ? "?force=true" : ""}`,
       { method: "POST" },
     ),
-  searchMonitored: () =>
-    request<{ searched: number; found: number; grabbed: number; errors: string[] }>(
-      "/api/v1/system/actions/search-monitored",
-      { method: "POST" },
-    ),
-  rssSync: () => request<{ items: number; stored: number; errors: string[] }>(
+  rssSync: () => request<{ items: number; stored: number; grabbed: number; errors: string[] }>(
     "/api/v1/system/actions/rss-sync",
     { method: "POST" },
   ),
@@ -491,6 +496,16 @@ export const api = {
     request<void>(`/api/v1/database/${table}/${id}`, { method: "DELETE" }),
   backupDatabase: () => request<{ file: string }>("/api/v1/database/backup", { method: "POST" }),
 
+  removeDownload: (item: Download, deleteFiles: boolean) =>
+    request<void>(
+      `/api/v1/downloads/${item.client_id}/${encodeURIComponent(item.id)}?delete_files=${deleteFiles}`,
+      { method: "DELETE" },
+    ),
+  retryDownload: (item: Download) =>
+    request<{ replaced: number; message: string }>(
+      `/api/v1/downloads/${item.client_id}/${encodeURIComponent(item.id)}/retry`,
+      { method: "POST" },
+    ),
   downloads: () => request<Downloads>("/api/v1/downloads"),
 
   history: (limit = 50) => request<HistoryEntry[]>(`/api/v1/history?limit=${limit}`),
@@ -530,9 +545,6 @@ export const api = {
       method: "POST",
       ...jsonBody({ files }),
     }),
-
-  updateArtist: (id: number, data: Partial<Pick<Artist, "monitored" | "name">>) =>
-    request<Artist>(`/api/v1/artists/${id}`, { method: "PUT", ...jsonBody(data) }),
 
   searchRecordings: (artist: string, title: string) =>
     request<RecordingSearchItem[]>(

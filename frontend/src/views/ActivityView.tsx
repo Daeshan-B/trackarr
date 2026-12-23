@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type HistoryEntry } from "../api";
 import { Alert, Empty, PageHeader, Panel } from "../components/ui";
+import { formatDateTime } from "../format";
 import { RefreshIcon } from "../components/Icons";
 
 export default function ActivityView() {
@@ -51,7 +52,7 @@ export default function ActivityView() {
               <li key={entry.id}>
                 <span className={`badge badge-${entry.event}`}>{entry.event}</span>
                 <span>{entry.message}</span>
-                <span className="muted"> {new Date(entry.added_at).toLocaleString()}</span>
+                <span className="muted"> {formatDateTime(entry.added_at)}</span>
               </li>
             ))}
           </ul>

@@ -36,6 +36,7 @@ const EMPTY: Settings = {
   categories: "3000,3010,3030,3040",
   allowed_qualities: "any",
   min_seeders: 1,
+  stalled_timeout_hours: 6,
   preferred_format: "FLAC",
   preferred_language: "en",
   naming_format: "{artist}/{album} ({year})/{track} - {title}{ext}",
@@ -177,6 +178,16 @@ export default function SettingsView({
                       />
                     </label>
 
+                    <label className="field">
+                      <span className="field-label">Replace stuck downloads after (hours)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={form.stalled_timeout_hours}
+                        onChange={(e) => set("stalled_timeout_hours", Number(e.target.value))}
+                      />
+                    </label>
+
                     <label className="field-checkbox">
                       <input
                         type="checkbox"
@@ -188,7 +199,8 @@ export default function SettingsView({
 
                     <p className="field-hint field-wide">
                       Preferred format and language guide automatic grabbing. They
-                      never hide search results.
+                      never hide search results. A stuck download is only dropped once
+                      another release is found; 0 hours turns that off.
                     </p>
                   </div>
                 </Panel>

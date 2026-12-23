@@ -43,6 +43,8 @@ class QueueItem:
     upload_speed: int = 0
     uploaded: int = 0
     ratio: float | None = None
+    # Unix time the client received it, when known.
+    added_at: int | None = None
 
 
 @dataclass
@@ -123,6 +125,10 @@ class DownloadClientBase(ABC):
         is not available yet. Clients that cannot pick files have nothing to do.
         """
         return item_id
+
+    @abstractmethod
+    def remove(self, item_id: str, delete_files: bool) -> None:
+        """Remove a download, optionally with the files it saved."""
 
     def torrent_details(self, item_id: str) -> TorrentDetails | None:
         """Describe a torrent, or ``None`` when the client has no such thing."""

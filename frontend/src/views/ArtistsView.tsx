@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type Artist } from "../api";
-import { useCan } from "../auth";
 import { Alert, Empty, PageHeader, Panel } from "../components/ui";
 
 export default function ArtistsView() {
-  const canRequest = useCan("request");
   const [artists, setArtists] = useState<Artist[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -24,15 +22,6 @@ export default function ArtistsView() {
   useEffect(() => {
     load();
   }, [load]);
-
-  async function toggle(artist: Artist) {
-    try {
-      await api.updateArtist(artist.id, { monitored: !artist.monitored });
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }
 
   return (
     <>
@@ -54,7 +43,6 @@ export default function ArtistsView() {
               <tr>
                 <th>Name</th>
                 <th>MusicBrainz</th>
-                <th>Monitored</th>
               </tr>
             </thead>
             <tbody>
@@ -62,14 +50,6 @@ export default function ArtistsView() {
                 <tr key={artist.id}>
                   <td>{artist.name}</td>
                   <td>{artist.mbid ?? "—"}</td>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={artist.monitored}
-                      disabled={!canRequest}
-                      onChange={() => toggle(artist)}
-                    />
-                  </td>
                 </tr>
               ))}
             </tbody>

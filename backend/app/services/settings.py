@@ -15,6 +15,7 @@ EDITABLE_KEYS = [
     "categories",
     "allowed_qualities",
     "min_seeders",
+    "stalled_timeout_hours",
     "preferred_format",
     "preferred_language",
     "naming_format",

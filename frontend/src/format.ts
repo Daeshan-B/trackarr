@@ -21,3 +21,19 @@ export function formatDuration(seconds: number | null): string {
   if (minutes > 0) return `${minutes}m ${seconds % 60}s`;
   return `${seconds}s`;
 }
+
+/** The server sends UTC times without saying so; read them as such. */
+export function parseDate(value: string | null): Date | null {
+  if (!value) return null;
+  const zoned = /(Z|[+-]\d{2}:?\d{2})$/i.test(value) || !value.includes("T");
+  const date = new Date(zoned ? value : `${value}Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function formatDateTime(value: string | null): string {
+  return parseDate(value)?.toLocaleString() ?? "—";
+}
+
+export function formatDate(value: string | null): string {
+  return parseDate(value)?.toLocaleDateString() ?? "—";
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type ProwlarrConfig } from "../api";
+import { formatDateTime } from "../format";
 import { Alert, Panel } from "./ui";
 
 export default function ProwlarrPanel({ onSynced }: { onSynced?: () => void }) {
@@ -121,7 +122,7 @@ export default function ProwlarrPanel({ onSynced }: { onSynced?: () => void }) {
 
       {config?.last_synced_at && (
         <p className="field-hint" style={{ marginTop: 10 }}>
-          Last synced {new Date(config.last_synced_at).toLocaleString()}
+          Last synced {formatDateTime(config.last_synced_at)}
           {config.last_indexer_count != null
             ? ` · ${config.last_indexer_count} indexers`
             : ""}

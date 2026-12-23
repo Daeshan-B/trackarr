@@ -453,9 +453,7 @@ body {
 }
 
 .download-name {
-  width: 40%;
   min-width: 200px;
-  max-width: 0;
 }
 
 .download-title,
@@ -479,11 +477,52 @@ body {
   color: var(--bad);
 }
 
+.downloads-table {
+  min-width: 860px;
+  table-layout: fixed;
+}
+
+/* Fixed widths keep columns lined up between groups. */
+.downloads-table th:nth-child(2) {
+  width: 170px;
+}
+
+.downloads-table th:nth-child(3) {
+  width: 150px;
+}
+
+.downloads-table th:nth-child(4) {
+  width: 130px;
+}
+
+.downloads-table th:nth-child(5),
+.downloads-table th:nth-child(6) {
+  width: 84px;
+}
+
+.downloads-table th:nth-child(7) {
+  width: 176px;
+}
+
+.download-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.download-detail {
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.confirm-option {
+  padding: 0;
+}
+
 .progress-cell {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 150px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -537,7 +576,6 @@ body {
 }
 
 .badge-info,
-.badge-monitored,
 .badge-grab,
 .badge-auto_grab,
 .badge-send {

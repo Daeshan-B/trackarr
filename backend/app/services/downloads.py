@@ -9,12 +9,13 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app.core.text import contains_phrase
-from app.db.models import DownloadClient, History, Release
+from app.db.models import DownloadClient, History, Release, Track
 from app.services import album_torrents
 from app.services import settings as settings_service
 from app.services.download_clients import (
     DownloadClientBase,
     DownloadClientError,
+    QueueItem,
     TrackSelection,
     build_client,
     get_default_client,
@@ -29,6 +30,10 @@ logger = logging.getLogger(__name__)
 QUEUE_RETRY_SECONDS = 30
 _queue_clients: dict[tuple, DownloadClientBase] = {}
 _queue_failures: dict[tuple, tuple[float, str]] = {}
+
+
+# Releases that did not work out are not picked automatically again.
+GIVEN_UP = ("failed", "removed")
 
 
 def track_selection(release: Release) -> TrackSelection | None:
@@ -218,6 +223,54 @@ def finish_selections(db: Session) -> dict | None:
     return {"selected": selected, "waiting": len(pending) - selected} if selected else None
 
 
+def tracks_in_progress(db: Session) -> Callable[[Track], bool]:
+    """Return a check for whether a track is already being downloaded."""
+    live = list_downloads(db)
+    in_client = {item["id"] for item in live["items"]}
+    # When a client cannot be asked, assume its downloads are still running.
+    unsure = bool(live["errors"])
+
+    def check(track: Track) -> bool:
+        return any(
+            release.download_id
+            and release.download_status not in GIVEN_UP
+            and (release.download_id in in_client or (unsure and is_pending(release)))
+            for release in track.releases
+        )
+
+    return check
+
+
+def is_pending(release: Release) -> bool:
+    return release.download_status in ("queued", "selecting")
+
+
+def linked_releases(db: Session, item_id: str) -> list[Release]:
+    return db.query(Release).filter(Release.download_id == item_id).order_by(Release.id).all()
+
+
+def find_download(db: Session, client_id: int, item_id: str) -> tuple[DownloadClient, QueueItem]:
+    """Look up a download Trackarr manages; other torrents are off limits."""
+    client = next((c for c in get_enabled_clients(db) if c.id == client_id), None)
+    if client is not None:
+        items = _with_client(client, lambda impl: impl.queue_items(client.category or None))
+        for item in items:
+            if item.id == item_id:
+                return client, item
+    raise LookupError("This download is no longer in the client.")
+
+
+def remove_download(db: Session, client_id: int, item_id: str, delete_files: bool) -> None:
+    """Remove a download from its client. The music library is not touched."""
+    client, item = find_download(db, client_id, item_id)
+    _with_client(client, lambda impl: impl.remove(item_id, delete_files))
+    for release in linked_releases(db, item_id):
+        if is_pending(release):
+            release.download_status = "removed"
+    db.add(History(event="remove", message=f"{item.name} removed from {client.name}"))
+    db.commit()
+
+
 def list_downloads(db: Session) -> dict:
     """Return live progress for every client, linked to the tracks grabbed."""
     clients = get_enabled_clients(db)
@@ -231,7 +284,9 @@ def list_downloads(db: Session) -> dict:
         except DownloadClientError as exc:
             errors.append({"client": client.name, "message": str(exc)})
             continue
-        downloads.extend({**asdict(item), "client": client.name} for item in items)
+        downloads.extend(
+            {**asdict(item), "client": client.name, "client_id": client.id} for item in items
+        )
 
     ids = [item["id"] for item in downloads if item["id"]]
     releases = (

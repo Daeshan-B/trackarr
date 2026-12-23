@@ -313,6 +313,16 @@ class QbittorrentClient(DownloadClientBase):
                 f"qBittorrent could not start the torrent (HTTP {response.status_code})"
             )
 
+    def remove(self, item_id: str, delete_files: bool) -> None:
+        response = self._post(
+            "/api/v2/torrents/delete",
+            data={"hashes": item_id, "deleteFiles": "true" if delete_files else "false"},
+        )
+        if response.status_code >= 400:
+            raise DownloadClientError(
+                f"qBittorrent could not remove the torrent (HTTP {response.status_code})"
+            )
+
     def completed_items(self, category: str | None = None) -> list[DownloadItem]:
         params = {"category": category} if category else None
         response = self._get("/api/v2/torrents/info", params=params)
@@ -384,6 +394,7 @@ class QbittorrentClient(DownloadClientBase):
                     upload_speed=_as_int(torrent.get("upspeed")),
                     uploaded=_as_int(torrent.get("uploaded")),
                     ratio=torrent.get("ratio"),
+                    added_at=_as_int(torrent.get("added_on")) or None,
                 )
             )
         return items

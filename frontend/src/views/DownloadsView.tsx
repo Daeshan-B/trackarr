@@ -1,6 +1,25 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type Download, type Downloads, type DownloadStatus } from "../api";
+import { useCan } from "../auth";
+import ConfirmDialog from "../components/ConfirmDialog";
+import { AlertIcon, SearchIcon } from "../components/Icons";
+import SortHeader from "../components/SortHeader";
 import { Alert, Empty, PageHeader, Panel } from "../components/ui";
+import {
+  GROUPS,
+  SORTS,
+  albumTitle,
+  artistName,
+  defaultDir,
+  groupDownloads,
+  isFinished,
+  loadLayout,
+  saveLayout,
+  songTitle,
+  type DownloadSort,
+  type DownloadSortKey,
+  type GroupBy,
+} from "../downloadGroups";
 import { formatDuration, formatSize } from "../format";
 
 const POLL_MS = 3000;
@@ -17,149 +36,136 @@ const STATUS: Record<DownloadStatus, { label: string; badge: string }> = {
   error: { label: "Error", badge: "badge-error" },
 };
 
-function isFinished(item: Download): boolean {
-  return item.status === "completed" || item.status === "imported";
+const COLUMNS: Array<{ key: DownloadSortKey; label: string }> = [
+  { key: "name", label: "Song" },
+  { key: "status", label: "Status" },
+  { key: "progress", label: "Progress" },
+  { key: "speed", label: "Speed" },
+  { key: "ratio", label: "Shared" },
+  { key: "size", label: "Size" },
+];
+
+function speedText(item: Download): string {
+  const parts = [];
+  if (item.speed > 0) parts.push(`↓ ${formatSize(item.speed)}/s`);
+  if (item.upload_speed > 0) parts.push(`↑ ${formatSize(item.upload_speed)}/s`);
+  return parts.join(" ") || (item.seeding ? "Idle" : "—");
 }
 
-function songTitle(item: Download): string {
-  if (item.tracks.length === 0) return item.name;
-  const titles = item.tracks.map((track) => track.title).join(", ");
-  return [item.tracks[0].artist?.name, titles].filter(Boolean).join(" – ");
+function peersText(item: Download): string | null {
+  if (item.seeds === null || (isFinished(item) && !item.seeding)) return null;
+  const peers = `${item.peers ?? 0} ${item.peers === 1 ? "peer" : "peers"}`;
+  if (item.seeding) return peers;
+  return `${item.seeds} ${item.seeds === 1 ? "seed" : "seeds"} · ${peers}`;
 }
 
-function TrackCell({ item }: { item: Download }) {
+function DownloadRow({
+  item,
+  retrying,
+  onRetry,
+  onRemove,
+}: {
+  item: Download;
+  retrying: boolean;
+  onRetry: (item: Download) => void;
+  onRemove: (item: Download) => void;
+}) {
+  const canRequest = useCan("request");
+  const canDelete = useCan("delete");
+  const status = STATUS[item.status];
+  const finished = isFinished(item);
+  // Rounded down so 99.6% never reads as finished.
+  const percent = Math.floor(item.progress * 100);
+  const peers = peersText(item);
+  const credit = [artistName(item), albumTitle(item)].filter(Boolean).join(" · ");
+  const release = `${item.name} (${item.client})`;
+
   return (
-    <td className="download-name">
-      <div className="download-title" title={songTitle(item)}>
-        {songTitle(item)}
-      </div>
-      {item.tracks.length > 0 && (
-        <div className="download-release muted" title={item.name}>
-          {item.name}
+    <tr>
+      <td className="download-name">
+        <div className="download-title" title={songTitle(item)}>
+          {songTitle(item)}
         </div>
-      )}
-      {item.message && <div className="download-message">{item.message}</div>}
-    </td>
-  );
-}
-
-function SeedingTable({ items }: { items: Download[] }) {
-  return (
-    <div className="table-scroll">
-      <table className="table downloads-table">
-        <thead>
-          <tr>
-            <th>Track</th>
-            <th>Status</th>
-            <th>Upload speed</th>
-            <th>Uploaded</th>
-            <th title="Uploaded compared to downloaded">Ratio</th>
-            <th>Peers</th>
-            <th>Size</th>
-            <th>Client</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <tr key={`${item.client}-${item.id}`}>
-              <TrackCell item={item} />
-              <td>
-                <div className="button-row">
-                  <span className="badge badge-info">Seeding</span>
-                  {item.status === "imported" && (
-                    <span className="badge badge-imported">Imported</span>
-                  )}
-                </div>
-              </td>
-              <td className="nowrap">
-                {item.upload_speed > 0 ? `${formatSize(item.upload_speed)}/s` : "Idle"}
-              </td>
-              <td className="nowrap">{item.uploaded > 0 ? formatSize(item.uploaded) : "—"}</td>
-              <td className="nowrap">{item.ratio === null ? "—" : item.ratio.toFixed(2)}</td>
-              <td className="nowrap">{item.peers ?? "—"}</td>
-              <td className="nowrap">{formatSize(item.size)}</td>
-              <td className="muted">{item.client}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function DownloadTable({ items, finished }: { items: Download[]; finished: boolean }) {
-  return (
-    <div className="table-scroll">
-      <table className="table downloads-table">
-        <thead>
-          <tr>
-            <th>Track</th>
-            <th>Status</th>
-            {!finished && <th>Progress</th>}
-            {!finished && <th>Speed</th>}
-            {!finished && <th>Time left</th>}
-            {!finished && <th>Seeds / Peers</th>}
-            <th>Size</th>
-            <th>Client</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => {
-            const status = STATUS[item.status];
-            // Rounded down so 99.6% never reads as finished.
-            const percent = Math.floor(item.progress * 100);
-            return (
-              <tr key={`${item.client}-${item.id}`}>
-                <TrackCell item={item} />
-                <td>
-                  <span className={`badge ${status.badge}`}>{status.label}</span>
-                </td>
-                {!finished && (
-                  <td>
-                    <div className="progress-cell">
-                      <div
-                        className={`progress progress-${item.status}`}
-                        role="progressbar"
-                        aria-label={`Progress of ${songTitle(item)}`}
-                        aria-valuenow={percent}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                      >
-                        <div className="progress-fill" style={{ width: `${percent}%` }} />
-                      </div>
-                      <span>{percent}%</span>
-                    </div>
-                  </td>
-                )}
-                {!finished && (
-                  <td className="nowrap">{item.speed > 0 ? `${formatSize(item.speed)}/s` : "—"}</td>
-                )}
-                {!finished && <td className="nowrap">{formatDuration(item.eta)}</td>}
-                {!finished && (
-                  <td className="nowrap">
-                    {item.seeds === null ? "—" : `${item.seeds} / ${item.peers ?? 0}`}
-                  </td>
-                )}
-                <td className="nowrap">
-                  {finished
-                    ? formatSize(item.size)
-                    : item.size > 0
-                      ? `${formatSize(item.downloaded)} of ${formatSize(item.size)}`
-                      : "—"}
-                </td>
-                <td className="muted">{item.client}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+        <div className="download-release muted" title={release}>
+          {credit || item.client}
+        </div>
+        {item.message && <div className="download-message">{item.message}</div>}
+      </td>
+      <td>
+        <div className="download-badges">
+          <span className={`badge ${status.badge}`}>{status.label}</span>
+          {item.seeding && <span className="badge badge-info">Seeding</span>}
+        </div>
+      </td>
+      <td>
+        {finished ? (
+          <span className="muted">Done</span>
+        ) : (
+          <>
+            <div className="progress-cell">
+              <div
+                className={`progress progress-${item.status}`}
+                role="progressbar"
+                aria-label={`Progress of ${songTitle(item)}`}
+                aria-valuenow={percent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div className="progress-fill" style={{ width: `${percent}%` }} />
+              </div>
+              <span>{percent}%</span>
+            </div>
+            {item.eta !== null && (
+              <div className="download-detail muted">{formatDuration(item.eta)} left</div>
+            )}
+          </>
+        )}
+      </td>
+      <td className="nowrap">
+        {speedText(item)}
+        {peers && <div className="download-detail muted">{peers}</div>}
+      </td>
+      <td className="nowrap">
+        {item.uploaded > 0 ? formatSize(item.uploaded) : "—"}
+        {item.uploaded > 0 && item.ratio !== null && (
+          <div className="download-detail muted">ratio {item.ratio.toFixed(2)}</div>
+        )}
+      </td>
+      <td className="nowrap">{item.size > 0 ? formatSize(item.size) : "—"}</td>
+      <td>
+        <div className="row-actions">
+          {canRequest && !finished && item.tracks.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-small"
+              disabled={retrying}
+              title="Look for another release and switch to it"
+              onClick={() => onRetry(item)}
+            >
+              {retrying ? "Searching…" : "Try another"}
+            </button>
+          )}
+          {canDelete && (
+            <button type="button" className="btn btn-small" onClick={() => onRemove(item)}>
+              {finished ? "Remove" : "Cancel"}
+            </button>
+          )}
+        </div>
+      </td>
+    </tr>
   );
 }
 
 export default function DownloadsView() {
   const [data, setData] = useState<Downloads | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [layout, setLayout] = useState(loadLayout);
+  const [search, setSearch] = useState("");
+  const [retrying, setRetrying] = useState<string[]>([]);
+  const [removing, setRemoving] = useState<Download | null>(null);
+  const [deleteFiles, setDeleteFiles] = useState(true);
 
   useEffect(() => {
     let stopped = false;
@@ -187,12 +193,67 @@ export default function DownloadsView() {
     };
   }, []);
 
-  const items = data?.items ?? [];
-  const active = items.filter((item) => !isFinished(item));
-  const seeding = items.filter((item) => isFinished(item) && item.seeding);
-  const finished = items.filter((item) => isFinished(item) && !item.seeding);
-  const speed = active.reduce((total, item) => total + item.speed, 0);
+  const items = useMemo(() => data?.items ?? [], [data]);
+  const groups = useMemo(
+    () => groupDownloads(items, layout.groupBy, layout.sort, search),
+    [items, layout, search],
+  );
+  const active = items.filter((item) => !isFinished(item)).length;
+  const seeding = items.filter((item) => item.seeding).length;
+  const speed = items.reduce((total, item) => total + item.speed, 0);
   const uploadSpeed = items.reduce((total, item) => total + item.upload_speed, 0);
+
+  function changeLayout(change: { groupBy?: GroupBy; sort?: DownloadSort }) {
+    const next = { ...layout, ...change };
+    setLayout(next);
+    saveLayout(next);
+  }
+
+  function sortByColumn(key: DownloadSortKey) {
+    const { sort } = layout;
+    const dir = key !== sort.key ? defaultDir(key) : sort.dir === "asc" ? "desc" : "asc";
+    changeLayout({ sort: { key, dir } });
+  }
+
+  async function retry(item: Download) {
+    setRetrying((prev) => [...prev, item.id]);
+    setNotice(null);
+    setActionError(null);
+    try {
+      const { message } = await api.retryDownload(item);
+      setNotice(`${songTitle(item)}: ${message}`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRetrying((prev) => prev.filter((id) => id !== item.id));
+    }
+  }
+
+  const cancelRemove = useCallback(() => setRemoving(null), []);
+
+  async function confirmRemove() {
+    if (!removing) return;
+    const item = removing;
+    setRemoving(null);
+    setNotice(null);
+    setActionError(null);
+    try {
+      await api.removeDownload(item, deleteFiles);
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.filter(
+                (other) => other.id !== item.id || other.client_id !== item.client_id,
+              ),
+            }
+          : prev,
+      );
+      setNotice(`Removed “${songTitle(item)}” from ${item.client}.`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    }
+  }
 
   return (
     <>
@@ -201,8 +262,8 @@ export default function DownloadsView() {
         actions={
           data && (
             <span className="page-count">
-              {active.length} active
-              {speed > 0 ? ` · ↓ ${formatSize(speed)}/s` : ""} · {seeding.length} seeding
+              {active} active
+              {speed > 0 ? ` · ↓ ${formatSize(speed)}/s` : ""} · {seeding} seeding
               {uploadSpeed > 0 ? ` · ↑ ${formatSize(uploadSpeed)}/s` : ""}
             </span>
           )
@@ -210,6 +271,8 @@ export default function DownloadsView() {
       />
 
       {error && <Alert kind="error">Could not refresh downloads: {error}</Alert>}
+      {actionError && <Alert kind="error">{actionError}</Alert>}
+      {notice && <Alert kind="success">{notice}</Alert>}
       {data?.errors.map((item) => (
         <Alert kind="error" key={item.client}>
           {item.client}: {item.message}
@@ -236,22 +299,124 @@ export default function DownloadsView() {
         </Panel>
       )}
 
-      {active.length > 0 && (
-        <Panel title="Active" flush>
-          <DownloadTable items={active} finished={false} />
+      {items.length > 0 && (
+        <div className="toolbar">
+          <label className="search-input">
+            <SearchIcon />
+            <input
+              type="search"
+              placeholder="Filter by song, artist or album…"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
+          <label className="sort-select">
+            Group by
+            <select
+              value={layout.groupBy}
+              onChange={(event) => changeLayout({ groupBy: event.target.value as GroupBy })}
+            >
+              {GROUPS.map((option) => (
+                <option key={option.key} value={option.key}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="sort-select">
+            Sort by
+            <select
+              value={layout.sort.key}
+              onChange={(event) => {
+                const key = event.target.value as DownloadSortKey;
+                changeLayout({ sort: { key, dir: defaultDir(key) } });
+              }}
+            >
+              {SORTS.map((option) => (
+                <option key={option.key} value={option.key}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+
+      {items.length > 0 && groups.length === 0 && (
+        <Panel>
+          <Empty>No downloads match your filter.</Empty>
         </Panel>
       )}
 
-      {seeding.length > 0 && (
-        <Panel title="Seeding" flush>
-          <SeedingTable items={seeding} />
+      {groups.map((group) => (
+        <Panel
+          key={group.title}
+          title={group.title}
+          actions={<span className="page-count">{group.items.length}</span>}
+          flush
+        >
+          <div className="table-scroll">
+            <table className="table downloads-table">
+              <thead>
+                <tr>
+                  {COLUMNS.map((column) => (
+                    <SortHeader
+                      key={column.key}
+                      label={column.label}
+                      sortKey={column.key}
+                      active={layout.sort.key === column.key}
+                      dir={layout.sort.dir}
+                      onSort={sortByColumn}
+                    />
+                  ))}
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {group.items.map((item) => (
+                  <DownloadRow
+                    key={`${item.client_id}-${item.id}`}
+                    item={item}
+                    retrying={retrying.includes(item.id)}
+                    onRetry={retry}
+                    onRemove={(next) => {
+                      setDeleteFiles(true);
+                      setRemoving(next);
+                    }}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Panel>
-      )}
+      ))}
 
-      {finished.length > 0 && (
-        <Panel title="Finished" flush>
-          <DownloadTable items={finished} finished />
-        </Panel>
+      {removing && (
+        <ConfirmDialog
+          title={isFinished(removing) ? "Remove download" : "Cancel download"}
+          message={`Remove “${songTitle(removing)}” from ${removing.client}?${
+            removing.seeding ? " It stops seeding." : ""
+          }`}
+          confirmLabel="Remove"
+          onConfirm={confirmRemove}
+          onCancel={cancelRemove}
+        >
+          <label className="field-checkbox confirm-option">
+            <input
+              type="checkbox"
+              checked={deleteFiles}
+              onChange={(event) => setDeleteFiles(event.target.checked)}
+            />
+            <span>Also delete the downloaded files</span>
+          </label>
+          {removing.status === "completed" && deleteFiles && (
+            <Alert kind="warning">
+              <AlertIcon />
+              This has not been imported into your music library yet.
+            </Alert>
+          )}
+          <p className="muted">Songs already in your music library are kept.</p>
+        </ConfirmDialog>
       )}
     </>
   );

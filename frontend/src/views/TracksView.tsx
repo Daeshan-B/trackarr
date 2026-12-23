@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type Track } from "../api";
 import { useCan } from "../auth";
+import { formatDate } from "../format";
+import { describeSearch } from "../messages";
 import ConfirmDialog from "../components/ConfirmDialog";
 import SearchModal from "../components/SearchModal";
 import SortHeader from "../components/SortHeader";
@@ -17,12 +19,6 @@ import {
   type TrackSortKey,
 } from "../trackSort";
 
-function formatDate(value: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
-}
-
 export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
   const canRequest = useCan("request");
   const canDelete = useCan("delete");
@@ -32,7 +28,6 @@ export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [searchingWanted, setSearchingWanted] = useState(false);
-  const [searchingMonitored, setSearchingMonitored] = useState(false);
   const [searchTrack, setSearchTrack] = useState<Track | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Track | null>(null);
 
@@ -74,30 +69,13 @@ export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
     try {
       const result = await api.searchWanted(true);
       setNotice(
-        `Search complete: ${result.searched} searched, ${result.found} found, ${result.grabbed} grabbed.`,
+        describeSearch(result),
       );
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setSearchingWanted(false);
-    }
-  }
-
-  async function searchMonitored() {
-    setSearchingMonitored(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const result = await api.searchMonitored();
-      setNotice(
-        `Monitored search complete: ${result.searched} searched, ${result.found} found, ${result.grabbed} grabbed.`,
-      );
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSearchingMonitored(false);
     }
   }
 
@@ -127,14 +105,6 @@ export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
             <span className="page-count">{tracks.length} tracks</span>
             {canRequest && (
               <>
-                <button
-                  className="btn"
-                  onClick={searchMonitored}
-                  disabled={searchingMonitored}
-                >
-                  <SearchIcon />
-                  {searchingMonitored ? "Searching…" : "Search monitored"}
-                </button>
                 <button
                   className="btn"
                   onClick={autoSearch}
