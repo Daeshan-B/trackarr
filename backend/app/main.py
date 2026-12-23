@@ -52,11 +52,11 @@ def _resolve_static_dir() -> Path | None:
     return None
 
 
-def _register_static() -> None:
-    static_dir = _resolve_static_dir()
+def _register_static(app: FastAPI, static_dir: Path | None) -> None:
     if static_dir is None:
         return
 
+    root = static_dir.resolve()
     assets = static_dir / "assets"
     if assets.is_dir():
         app.mount("/assets", StaticFiles(directory=assets), name="assets")
@@ -64,10 +64,11 @@ def _register_static() -> None:
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa(full_path: str) -> FileResponse:
         if full_path:
-            candidate = static_dir / full_path
-            if candidate.is_file():
+            # The path comes from the request, so ".." must not leave the folder.
+            candidate = (static_dir / full_path).resolve()
+            if candidate.is_relative_to(root) and candidate.is_file():
                 return FileResponse(candidate)
         return FileResponse(static_dir / "index.html")
 
 
-_register_static()
+_register_static(app, _resolve_static_dir())
