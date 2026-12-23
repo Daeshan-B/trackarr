@@ -46,3 +46,18 @@ def _clean_database():
         for table in reversed(Base.metadata.sorted_tables):
             connection.execute(table.delete())
     yield
+
+
+@pytest.fixture(autouse=True)
+def _signed_in():
+    """Act as an admin; test_users.py removes this to test the real thing."""
+    from app.api.deps import session_user
+    from app.db.models import User
+    from app.main import app
+    from app.services import users
+
+    admin = User(id=0, username="tester", is_admin=True, permissions=[], must_change=False)
+    app.dependency_overrides[session_user] = lambda: admin
+    users._failures.clear()
+    yield
+    app.dependency_overrides.clear()

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.api.deps import can_delete, can_request
 from app.db.models import Album, AlbumTorrent
 from app.db.session import get_db
 from app.schemas.library import (
@@ -32,7 +33,7 @@ def get_album(album_id: int, db: Session = Depends(get_db)) -> AlbumDetailOut:
     return detail
 
 
-@router.delete("/{album_id}", status_code=204)
+@router.delete("/{album_id}", status_code=204, dependencies=[can_delete])
 def delete_album(album_id: int, db: Session = Depends(get_db)) -> None:
     album = db.get(Album, album_id)
     if album is None:
@@ -43,7 +44,11 @@ def delete_album(album_id: int, db: Session = Depends(get_db)) -> None:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-@router.post("/torrents/{torrent_id}/request", response_model=SongRequestResult)
+@router.post(
+    "/torrents/{torrent_id}/request",
+    response_model=SongRequestResult,
+    dependencies=[can_request],
+)
 def request_songs(
     torrent_id: int, payload: SongRequest, db: Session = Depends(get_db)
 ) -> dict:

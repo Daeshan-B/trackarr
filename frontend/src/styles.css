@@ -121,8 +121,28 @@ body {
   flex: 0 0 auto;
 }
 
-.sidebar-status {
+.sidebar-user {
   margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.sidebar-user .link-button:first-child {
+  min-width: 0;
+  color: var(--text);
+}
+
+.sidebar-user .link-button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-status {
   padding: 12px 14px;
   border-top: 1px solid var(--border);
   color: var(--muted);
@@ -130,6 +150,101 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.link-button {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 7px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sidebar-user .link-button:first-child {
+  flex: 0 1 auto;
+}
+
+.link-button:hover,
+.link-button.active {
+  color: var(--accent-text);
+}
+
+.link-button svg {
+  flex: 0 0 auto;
+}
+
+.login-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px 16px;
+}
+
+.login-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 360px;
+  padding: 28px;
+  text-align: center;
+}
+
+.login-card h1,
+.login-card p {
+  margin: 0;
+}
+
+.login-credit {
+  font-size: 11px;
+}
+
+.login-form {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  max-width: 360px;
+  text-align: left;
+}
+
+.login-form .btn {
+  justify-content: center;
+}
+
+.login-form .alert {
+  margin: 0;
+}
+
+.permission-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  font-size: 13px;
+}
+
+.permission-list p {
+  margin: 0;
+}
+
+.permission-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.permission-list input {
+  accent-color: var(--accent);
 }
 
 .sidebar-credit {
@@ -1027,6 +1142,13 @@ input[type="file"]::file-selector-button:hover {
 
   .nav-link.active {
     border-bottom-color: var(--accent);
+  }
+
+  .sidebar-user {
+    margin: 0;
+    border-top: none;
+    padding: 4px 0;
+    gap: 14px;
   }
 
   .sidebar-status {

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type Dashboard, type HistoryEntry } from "../api";
+import { useCan } from "../auth";
 import { Alert, Empty, PageHeader, Panel } from "../components/ui";
 
 export default function DashboardView() {
+  const canRequest = useCan("request");
+  const canSettings = useCan("settings");
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -70,35 +73,35 @@ export default function DashboardView() {
         <div className="button-row">
           <button
             className="btn"
-            disabled={busy === "scan-imports"}
+            disabled={busy === "scan-imports" || !canRequest}
             onClick={() => run("scan-imports", api.scanImports)}
           >
             {busy === "scan-imports" ? "Scanning…" : "Scan imports"}
           </button>
           <button
             className="btn"
-            disabled={busy === "search-wanted"}
+            disabled={busy === "search-wanted" || !canRequest}
             onClick={() => run("search-wanted", () => api.searchWanted(true))}
           >
             {busy === "search-wanted" ? "Searching…" : "Search wanted"}
           </button>
           <button
             className="btn"
-            disabled={busy === "search-monitored"}
+            disabled={busy === "search-monitored" || !canRequest}
             onClick={() => run("search-monitored", api.searchMonitored)}
           >
             {busy === "search-monitored" ? "Searching…" : "Search monitored"}
           </button>
           <button
             className="btn"
-            disabled={busy === "rss-sync"}
+            disabled={busy === "rss-sync" || !canRequest}
             onClick={() => run("rss-sync", api.rssSync)}
           >
             {busy === "rss-sync" ? "Syncing…" : "RSS sync"}
           </button>
           <button
             className="btn"
-            disabled={busy === "refresh-metadata"}
+            disabled={busy === "refresh-metadata" || !canSettings}
             onClick={() => run("refresh-metadata", api.refreshMetadata)}
           >
             {busy === "refresh-metadata" ? "Cleaning…" : "Clean metadata"}

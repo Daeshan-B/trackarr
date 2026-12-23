@@ -1,5 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { api, type SystemStatus } from "./api";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { SIGNED_OUT_EVENT, api, type Permission, type SystemStatus, type User } from "./api";
+import { UserContext, isAllowed } from "./auth";
+import AccountView from "./views/AccountView";
 import ActivityView from "./views/ActivityView";
 import AddTrackView from "./views/AddTrackView";
 import AlbumsView from "./views/AlbumsView";
@@ -7,6 +9,7 @@ import ArtistsView from "./views/ArtistsView";
 import DashboardView from "./views/DashboardView";
 import DownloadsView from "./views/DownloadsView";
 import ImportView from "./views/ImportView";
+import LoginView, { SetupView } from "./views/LoginView";
 import SettingsView from "./views/SettingsView";
 import TracksView from "./views/TracksView";
 import {
@@ -30,21 +33,70 @@ type View =
   | "artists"
   | "downloads"
   | "activity"
-  | "settings";
+  | "settings"
+  | "account";
 
-const NAV_ITEMS: Array<{ key: View; label: string; icon: ReactNode; sub?: boolean }> = [
+const NAV_ITEMS: Array<{
+  key: View;
+  label: string;
+  icon: ReactNode;
+  sub?: boolean;
+  needs?: Permission;
+}> = [
   { key: "dashboard", label: "Dashboard", icon: <HomeIcon /> },
   { key: "tracks", label: "Tracks", icon: <MusicIcon /> },
-  { key: "add", label: "Add Track", icon: <PlusIcon />, sub: true },
+  { key: "add", label: "Add Track", icon: <PlusIcon />, sub: true, needs: "request" },
   { key: "albums", label: "Albums", icon: <AlbumIcon /> },
   { key: "artists", label: "Artists", icon: <UsersIcon /> },
-  { key: "import", label: "Import", icon: <ImportIcon /> },
+  { key: "import", label: "Import", icon: <ImportIcon />, needs: "request" },
   { key: "downloads", label: "Downloads", icon: <DownloadIcon /> },
   { key: "activity", label: "Activity", icon: <ActivityIcon /> },
-  { key: "settings", label: "Settings", icon: <SettingsIcon /> },
+  { key: "settings", label: "Settings", icon: <SettingsIcon />, needs: "settings" },
 ];
 
 export default function App() {
+  // ``undefined`` until the server has said who is signed in.
+  const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .me()
+      .then(setUser)
+      .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+    const onSignedOut = () => setUser(null);
+    window.addEventListener(SIGNED_OUT_EVENT, onSignedOut);
+    return () => window.removeEventListener(SIGNED_OUT_EVENT, onSignedOut);
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await api.logout().catch(() => undefined);
+    setUser(null);
+  }, []);
+
+  if (user === undefined) {
+    return (
+      <p className="loading">{error ? `Could not reach Trackarr: ${error}` : "Loading…"}</p>
+    );
+  }
+  if (user === null) return <LoginView onSignedIn={setUser} />;
+  if (user.must_change) return <SetupView user={user} onDone={setUser} onSignOut={signOut} />;
+  return (
+    <UserContext.Provider value={user}>
+      <Shell key={user.id} user={user} onUserChanged={setUser} onSignOut={signOut} />
+    </UserContext.Provider>
+  );
+}
+
+function Shell({
+  user,
+  onUserChanged,
+  onSignOut,
+}: {
+  user: User;
+  onUserChanged: (user: User) => void;
+  onSignOut: () => void;
+}) {
   const [view, setView] = useState<View>("dashboard");
   const [status, setStatus] = useState<SystemStatus | null>(null);
 
@@ -61,7 +113,7 @@ export default function App() {
         </div>
 
         <nav className="sidenav">
-          {NAV_ITEMS.map((item) => (
+          {NAV_ITEMS.filter((item) => !item.needs || isAllowed(user, item.needs)).map((item) => (
             <button
               key={item.key}
               className={`nav-link${item.sub ? " nav-sub" : ""}${view === item.key ? " active" : ""}`}
@@ -73,6 +125,20 @@ export default function App() {
           ))}
         </nav>
 
+        <div className="sidebar-user">
+          <button
+            type="button"
+            className={`link-button${view === "account" ? " active" : ""}`}
+            title="My account"
+            onClick={() => setView("account")}
+          >
+            <UsersIcon />
+            <span>{user.username}</span>
+          </button>
+          <button type="button" className="link-button" onClick={onSignOut}>
+            Sign out
+          </button>
+        </div>
         <div className="sidebar-status">
           {status ? (
             <>
@@ -97,7 +163,10 @@ export default function App() {
         {view === "downloads" && <DownloadsView />}
         {view === "activity" && <ActivityView />}
         {view === "artists" && <ArtistsView />}
-        {view === "settings" && <SettingsView />}
+        {view === "settings" && <SettingsView onUserChanged={onUserChanged} />}
+        {view === "account" && (
+          <AccountView onChanged={onUserChanged} onSignOut={onSignOut} />
+        )}
       </main>
     </div>
   );

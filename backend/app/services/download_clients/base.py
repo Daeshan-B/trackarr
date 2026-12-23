@@ -38,6 +38,11 @@ class QueueItem:
     seeds: int | None = None
     peers: int | None = None
     message: str | None = None
+    # Finished and shared with others, whether or not someone is taking it now.
+    seeding: bool = False
+    upload_speed: int = 0
+    uploaded: int = 0
+    ratio: float | None = None
 
 
 @dataclass

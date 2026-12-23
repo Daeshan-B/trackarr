@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.api.deps import can_request
 from app.db.models import Artist
 from app.db.session import get_db
 from app.schemas.library import ArtistOut, ArtistUpdate
@@ -14,7 +15,7 @@ def list_artists(db: Session = Depends(get_db)) -> list[ArtistOut]:
     return library.list_artists(db)
 
 
-@router.put("/{artist_id}", response_model=ArtistOut)
+@router.put("/{artist_id}", response_model=ArtistOut, dependencies=[can_request])
 def update_artist(
     artist_id: int, payload: ArtistUpdate, db: Session = Depends(get_db)
 ) -> ArtistOut:

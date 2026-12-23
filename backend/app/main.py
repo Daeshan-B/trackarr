@@ -8,6 +8,8 @@ from fastapi.staticfiles import StaticFiles
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.logging import setup_logging
+from app.db.session import SessionLocal
+from app.services import users
 from app.tasks.scheduler import start_scheduler, stop_scheduler
 
 settings = get_settings()
@@ -16,6 +18,11 @@ setup_logging(settings.log_level)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    db = SessionLocal()
+    try:
+        users.ensure_admin(db)
+    finally:
+        SessionLocal.remove()
     start_scheduler()
     yield
     stop_scheduler()

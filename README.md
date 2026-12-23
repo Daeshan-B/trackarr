@@ -10,6 +10,8 @@ Pick a song and Trackarr finds it, downloads it, tags it and files it neatly in 
 music folder. If you like Sonarr, Radarr or Lidarr, you'll feel at home: Trackarr is
 the same idea, built around single tracks.
 
+![Your albums in Trackarr](docs/screenshots/albums.jpg)
+
 ## What it does
 
 - **Finds the right song.** Search by artist and title, with the original version listed first.
@@ -18,6 +20,17 @@ the same idea, built around single tracks.
 - **Keeps your library tidy** with proper names, tags, cover art and folders.
 - **Keeps looking** for songs that aren't available yet.
 - **Imports your lists** from a CSV or JSON file.
+- **Has user accounts**, so you choose who can download, delete or change settings.
+
+## Screenshots
+
+| Add a track | Get more from an album |
+|---|---|
+| ![Searching for a song](docs/screenshots/add-track.jpg) | ![Requesting songs from an album](docs/screenshots/album.jpg) |
+| **Your tracks** | **Downloads and seeding** |
+| ![Track list](docs/screenshots/tracks.jpg) | ![Download progress and seeding](docs/screenshots/downloads.jpg) |
+| **Users and permissions** | **Sign in** |
+| ![Adding a user](docs/screenshots/users.jpg) | ![Sign-in page](docs/screenshots/login.jpg) |
 
 ## What you need
 
@@ -37,6 +50,13 @@ docker compose up -d
 
 Then open **http://localhost:8686**. The first start takes a few minutes.
 
+Sign in with:
+
+- **Username:** `admin`
+- **Password:** `trackarr`
+
+You're asked to choose your own username and password right away.
+
 Trackarr creates three folders:
 
 | Folder | What's in it |
@@ -46,7 +66,8 @@ Trackarr creates three folders:
 | `config` | Your settings and library. Back this one up. |
 
 > [!WARNING]
-> Trackarr has no login. Keep it on your home network and don't expose it to the internet.
+> Sign in and change the default login as soon as you install Trackarr. It's made for your
+> home network. To reach it from outside, use a VPN or put it behind HTTPS.
 
 ## Set up
 
@@ -74,6 +95,19 @@ Trackarr creates three folders:
 - **Clean up:** **Settings → Maintenance** fixes album details and removes songs that never
   downloaded.
 
+## Add other people
+
+Go to **Settings → Users** and click **Add user**. Give them a temporary password; they
+choose their own login the first time they sign in. Everyone shares the same library.
+
+| Permission | Lets them |
+|------------|-----------|
+| *(none)* | View the library and downloads |
+| Add and download | Add, search for and download songs |
+| Delete | Delete tracks and albums, including the files |
+| Change settings | Change indexers, download clients and other settings |
+| Admin | Do everything, including managing users |
+
 ## If something isn't working
 
 | Problem | Try this |
@@ -81,6 +115,7 @@ Trackarr creates three folders:
 | A download shows an error | Check **Download folder on the client** (see the tips above). |
 | Finished downloads don't appear | Make sure your client saves into Trackarr's `downloads` folder. |
 | No results for a song | Check **Settings → Indexers** for indexers with errors. |
+| You forgot your password | Ask an admin to reset it. If you're the only admin, run `docker exec trackarr python -m app.reset_admin`. |
 | Song search is slow or fails | MusicBrainz, the free music database, is busy. Wait a moment and try again. |
 
 Still stuck? [Open an issue](https://github.com/Daeshan-B/trackarr/issues).

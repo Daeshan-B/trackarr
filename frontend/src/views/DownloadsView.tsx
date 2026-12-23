@@ -27,6 +27,66 @@ function songTitle(item: Download): string {
   return [item.tracks[0].artist?.name, titles].filter(Boolean).join(" – ");
 }
 
+function TrackCell({ item }: { item: Download }) {
+  return (
+    <td className="download-name">
+      <div className="download-title" title={songTitle(item)}>
+        {songTitle(item)}
+      </div>
+      {item.tracks.length > 0 && (
+        <div className="download-release muted" title={item.name}>
+          {item.name}
+        </div>
+      )}
+      {item.message && <div className="download-message">{item.message}</div>}
+    </td>
+  );
+}
+
+function SeedingTable({ items }: { items: Download[] }) {
+  return (
+    <div className="table-scroll">
+      <table className="table downloads-table">
+        <thead>
+          <tr>
+            <th>Track</th>
+            <th>Status</th>
+            <th>Upload speed</th>
+            <th>Uploaded</th>
+            <th title="Uploaded compared to downloaded">Ratio</th>
+            <th>Peers</th>
+            <th>Size</th>
+            <th>Client</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={`${item.client}-${item.id}`}>
+              <TrackCell item={item} />
+              <td>
+                <div className="button-row">
+                  <span className="badge badge-info">Seeding</span>
+                  {item.status === "imported" && (
+                    <span className="badge badge-imported">Imported</span>
+                  )}
+                </div>
+              </td>
+              <td className="nowrap">
+                {item.upload_speed > 0 ? `${formatSize(item.upload_speed)}/s` : "Idle"}
+              </td>
+              <td className="nowrap">{item.uploaded > 0 ? formatSize(item.uploaded) : "—"}</td>
+              <td className="nowrap">{item.ratio === null ? "—" : item.ratio.toFixed(2)}</td>
+              <td className="nowrap">{item.peers ?? "—"}</td>
+              <td className="nowrap">{formatSize(item.size)}</td>
+              <td className="muted">{item.client}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function DownloadTable({ items, finished }: { items: Download[]; finished: boolean }) {
   return (
     <div className="table-scroll">
@@ -50,17 +110,7 @@ function DownloadTable({ items, finished }: { items: Download[]; finished: boole
             const percent = Math.floor(item.progress * 100);
             return (
               <tr key={`${item.client}-${item.id}`}>
-                <td className="download-name">
-                  <div className="download-title" title={songTitle(item)}>
-                    {songTitle(item)}
-                  </div>
-                  {item.tracks.length > 0 && (
-                    <div className="download-release muted" title={item.name}>
-                      {item.name}
-                    </div>
-                  )}
-                  {item.message && <div className="download-message">{item.message}</div>}
-                </td>
+                <TrackCell item={item} />
                 <td>
                   <span className={`badge ${status.badge}`}>{status.label}</span>
                 </td>
@@ -139,8 +189,10 @@ export default function DownloadsView() {
 
   const items = data?.items ?? [];
   const active = items.filter((item) => !isFinished(item));
-  const finished = items.filter(isFinished);
+  const seeding = items.filter((item) => isFinished(item) && item.seeding);
+  const finished = items.filter((item) => isFinished(item) && !item.seeding);
   const speed = active.reduce((total, item) => total + item.speed, 0);
+  const uploadSpeed = items.reduce((total, item) => total + item.upload_speed, 0);
 
   return (
     <>
@@ -150,7 +202,8 @@ export default function DownloadsView() {
           data && (
             <span className="page-count">
               {active.length} active
-              {speed > 0 ? ` · ${formatSize(speed)}/s` : ""}
+              {speed > 0 ? ` · ↓ ${formatSize(speed)}/s` : ""} · {seeding.length} seeding
+              {uploadSpeed > 0 ? ` · ↑ ${formatSize(uploadSpeed)}/s` : ""}
             </span>
           )
         }
@@ -186,6 +239,12 @@ export default function DownloadsView() {
       {active.length > 0 && (
         <Panel title="Active" flush>
           <DownloadTable items={active} finished={false} />
+        </Panel>
+      )}
+
+      {seeding.length > 0 && (
+        <Panel title="Seeding" flush>
+          <SeedingTable items={seeding} />
         </Panel>
       )}
 

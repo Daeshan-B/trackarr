@@ -256,6 +256,10 @@ export interface Download {
   seeds: number | null;
   peers: number | null;
   message: string | null;
+  seeding: boolean;
+  upload_speed: number;
+  uploaded: number;
+  ratio: number | null;
   tracks: Track[];
 }
 
@@ -365,9 +369,34 @@ export interface ImportRunResult {
   errors: string[];
 }
 
+export type Permission = "request" | "delete" | "settings";
+
+export interface User {
+  id: number;
+  username: string;
+  is_admin: boolean;
+  permissions: Permission[];
+  must_change: boolean;
+  created_at: string;
+  last_login_at: string | null;
+}
+
+export interface UserForm {
+  username: string;
+  password: string;
+  is_admin: boolean;
+  permissions: Permission[];
+}
+
+/** Fired when the server no longer accepts the session. */
+export const SIGNED_OUT_EVENT = "trackarr:signed-out";
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
   if (!res.ok) {
+    if (res.status === 401 && !path.startsWith("/api/v1/auth/")) {
+      window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+    }
     let detail = res.statusText;
     try {
       const body = await res.json();
@@ -390,6 +419,28 @@ function jsonBody(body: unknown): RequestInit {
 }
 
 export const api = {
+  /** The signed-in user, or ``null`` when nobody is. */
+  me: async (): Promise<User | null> => {
+    const res = await fetch("/api/v1/auth/me");
+    if (res.status === 401) return null;
+    if (!res.ok) throw new Error(res.statusText || `HTTP ${res.status}`);
+    return res.json();
+  },
+  login: (username: string, password: string) =>
+    request<User>("/api/v1/auth/login", { method: "POST", ...jsonBody({ username, password }) }),
+  logout: () => request<void>("/api/v1/auth/logout", { method: "POST" }),
+  changeLogin: (current_password: string, username: string, password: string) =>
+    request<User>("/api/v1/auth/me", {
+      method: "PUT",
+      ...jsonBody({ current_password, username, password }),
+    }),
+  users: () => request<User[]>("/api/v1/users"),
+  createUser: (form: UserForm) =>
+    request<User>("/api/v1/users", { method: "POST", ...jsonBody(form) }),
+  updateUser: (id: number, form: UserForm) =>
+    request<User>(`/api/v1/users/${id}`, { method: "PUT", ...jsonBody(form) }),
+  deleteUser: (id: number) => request<void>(`/api/v1/users/${id}`, { method: "DELETE" }),
+
   status: () => request<SystemStatus>("/api/v1/system/status"),
   dashboard: () => request<Dashboard>("/api/v1/system/dashboard"),
 

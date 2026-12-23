@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type AlbumDetail, type AlbumSummary, type AlbumTorrent } from "../api";
+import { useCan } from "../auth";
 import { formatSize } from "../format";
 import { Alert } from "./ui";
 
@@ -19,6 +20,7 @@ export default function AlbumModal({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const canRequest = useCan("request");
   const [detail, setDetail] = useState<AlbumDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -104,7 +106,7 @@ export default function AlbumModal({
                   <button
                     type="button"
                     className="btn btn-small"
-                    disabled={busy !== null || available.length === 0}
+                    disabled={busy !== null || available.length === 0 || !canRequest}
                     onClick={() =>
                       requestSongs(
                         torrent,
@@ -143,7 +145,7 @@ export default function AlbumModal({
                               <button
                                 type="button"
                                 className="btn btn-small"
-                                disabled={busy !== null}
+                                disabled={busy !== null || !canRequest}
                                 aria-label={`Request ${song.title}`}
                                 onClick={() => requestSongs(torrent, [song.file], song.file)}
                               >

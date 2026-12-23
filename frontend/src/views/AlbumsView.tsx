@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type AlbumSummary } from "../api";
+import { useCan } from "../auth";
 import AlbumModal from "../components/AlbumModal";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { AlbumIcon, AlertIcon, SearchIcon, TrashIcon } from "../components/Icons";
@@ -32,6 +33,7 @@ function AlbumCover({ mbid, title }: { mbid: string | null; title: string }) {
 }
 
 export default function AlbumsView() {
+  const canDelete = useCan("delete");
   const [albums, setAlbums] = useState<AlbumSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -165,15 +167,17 @@ export default function AlbumsView() {
                   </span>
                 </span>
               </button>
-              <button
-                className="album-delete"
-                type="button"
-                title="Delete album"
-                aria-label={`Delete ${album.title}`}
-                onClick={() => setPendingDelete(album)}
-              >
-                <TrashIcon />
-              </button>
+              {canDelete && (
+                <button
+                  className="album-delete"
+                  type="button"
+                  title="Delete album"
+                  aria-label={`Delete ${album.title}`}
+                  onClick={() => setPendingDelete(album)}
+                >
+                  <TrashIcon />
+                </button>
+              )}
             </div>
           );
         })}

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.api.deps import can_delete, can_request
 from app.db.models import Track
 from app.db.session import get_db
 from app.schemas.indexer import (
@@ -36,7 +37,7 @@ def get_track(track_id: int, db: Session = Depends(get_db)) -> Track:
     return track
 
 
-@router.post("", response_model=TrackAddResult)
+@router.post("", response_model=TrackAddResult, dependencies=[can_request])
 def add_track(payload: TrackCreate, db: Session = Depends(get_db)) -> TrackAddResult:
     try:
         track, created = library.add_track_from_recording(
@@ -50,7 +51,7 @@ def add_track(payload: TrackCreate, db: Session = Depends(get_db)) -> TrackAddRe
     return TrackAddResult(track=TrackOut.model_validate(fresh), created=created)
 
 
-@router.delete("/{track_id}", status_code=204)
+@router.delete("/{track_id}", status_code=204, dependencies=[can_delete])
 def delete_track(track_id: int, db: Session = Depends(get_db)) -> None:
     track = db.get(Track, track_id)
     if track is None:
@@ -61,7 +62,7 @@ def delete_track(track_id: int, db: Session = Depends(get_db)) -> None:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-@router.post("/{track_id}/search", response_model=TrackSearchResponse)
+@router.post("/{track_id}/search", response_model=TrackSearchResponse, dependencies=[can_request])
 def search_track(track_id: int, db: Session = Depends(get_db)) -> TrackSearchResponse:
     track = library.get_track(db, track_id)
     if track is None:
@@ -74,7 +75,7 @@ def search_track(track_id: int, db: Session = Depends(get_db)) -> TrackSearchRes
     )
 
 
-@router.post("/{track_id}/auto-search", response_model=AutoSearchResult)
+@router.post("/{track_id}/auto-search", response_model=AutoSearchResult, dependencies=[can_request])
 def auto_search_track(track_id: int, db: Session = Depends(get_db)) -> AutoSearchResult:
     """Search a track and grab the best release without further input."""
     track = library.get_track(db, track_id)
@@ -92,7 +93,7 @@ def auto_search_track(track_id: int, db: Session = Depends(get_db)) -> AutoSearc
     )
 
 
-@router.post("/{track_id}/grab", response_model=GrabResult)
+@router.post("/{track_id}/grab", response_model=GrabResult, dependencies=[can_request])
 def grab_track(
     track_id: int, payload: GrabRequest, db: Session = Depends(get_db)
 ) -> GrabResult:

@@ -133,6 +133,32 @@ def test_qbittorrent_queue_items() -> None:
     assert items[3].message
 
 
+def test_qbittorrent_reports_seeding() -> None:
+    impl = QbittorrentClient(_client())
+    torrents = [
+        {
+            "hash": "a",
+            "state": "uploading",
+            "progress": 1,
+            "upspeed": 10,
+            "uploaded": 500,
+            "ratio": 0.5,
+        },
+        {"hash": "b", "state": "stalledUP", "progress": 1},
+        {"hash": "c", "state": "stoppedUP", "progress": 1},
+        {"hash": "d", "state": "downloading", "progress": 0.5, "upspeed": 10},
+    ]
+
+    class Http:
+        def get(self, path, params=None):
+            return FakeResponse(torrents)
+
+    impl._http = Http()
+    items = impl.queue_items()
+    assert [item.seeding for item in items] == [True, True, False, False]
+    assert (items[0].upload_speed, items[0].uploaded, items[0].ratio) == (10, 500, 0.5)
+
+
 def test_qbittorrent_connection_failure_is_a_client_error() -> None:
     impl = QbittorrentClient(_client())
 

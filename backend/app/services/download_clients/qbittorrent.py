@@ -51,6 +51,8 @@ _STATES = {
     "missingFiles": "error",
 }
 
+_SEEDING_STATES = {"uploading", "forcedUP", "stalledUP", "queuedUP"}
+
 
 def _as_int(value) -> int:
     try:
@@ -378,6 +380,10 @@ class QbittorrentClient(DownloadClientBase):
                     seeds=_as_int(torrent.get("num_seeds")),
                     peers=_as_int(torrent.get("num_leechs")),
                     message=message,
+                    seeding=state in _SEEDING_STATES,
+                    upload_speed=_as_int(torrent.get("upspeed")),
+                    uploaded=_as_int(torrent.get("uploaded")),
+                    ratio=torrent.get("ratio"),
                 )
             )
         return items

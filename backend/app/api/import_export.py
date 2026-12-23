@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from app.api.deps import can_request
 from app.db.session import get_db
 from app.services import lists
 
@@ -39,7 +40,7 @@ async def _read_upload(file: UploadFile) -> list:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/import/preview")
+@router.post("/import/preview", dependencies=[can_request])
 async def preview_import(file: UploadFile = File(...)) -> dict:
     raw = await _read_upload(file)
     result = lists.convert(raw)
@@ -53,7 +54,7 @@ async def preview_import(file: UploadFile = File(...)) -> dict:
     }
 
 
-@router.post("/import")
+@router.post("/import", dependencies=[can_request])
 async def run_import(file: UploadFile = File(...), db: Session = Depends(get_db)) -> dict:
     raw = await _read_upload(file)
     result = lists.convert(raw)

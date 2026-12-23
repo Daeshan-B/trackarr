@@ -16,6 +16,10 @@ class DownloadOut(BaseModel):
     seeds: int | None = None
     peers: int | None = None
     message: str | None = None
+    seeding: bool = False
+    upload_speed: int = 0
+    uploaded: int = 0
+    ratio: float | None = None
     tracks: list[TrackOut] = []
 
 

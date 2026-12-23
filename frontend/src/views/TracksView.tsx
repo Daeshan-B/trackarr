@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type Track } from "../api";
+import { useCan } from "../auth";
 import ConfirmDialog from "../components/ConfirmDialog";
 import SearchModal from "../components/SearchModal";
 import SortHeader from "../components/SortHeader";
@@ -23,6 +24,8 @@ function formatDate(value: string | null): string {
 }
 
 export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
+  const canRequest = useCan("request");
+  const canDelete = useCan("delete");
   const [tracks, setTracks] = useState<Track[]>([]);
   const [sort, setSort] = useState<TrackSort>(loadSort);
   const [loading, setLoading] = useState(true);
@@ -122,26 +125,30 @@ export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
         actions={
           <>
             <span className="page-count">{tracks.length} tracks</span>
-            <button
-              className="btn"
-              onClick={searchMonitored}
-              disabled={searchingMonitored}
-            >
-              <SearchIcon />
-              {searchingMonitored ? "Searching…" : "Search monitored"}
-            </button>
-            <button
-              className="btn"
-              onClick={autoSearch}
-              disabled={searchingWanted}
-            >
-              <SearchIcon />
-              {searchingWanted ? "Searching…" : "Search wanted"}
-            </button>
-            <button className="btn btn-primary" onClick={onAddTrack}>
-              <PlusIcon />
-              Add track
-            </button>
+            {canRequest && (
+              <>
+                <button
+                  className="btn"
+                  onClick={searchMonitored}
+                  disabled={searchingMonitored}
+                >
+                  <SearchIcon />
+                  {searchingMonitored ? "Searching…" : "Search monitored"}
+                </button>
+                <button
+                  className="btn"
+                  onClick={autoSearch}
+                  disabled={searchingWanted}
+                >
+                  <SearchIcon />
+                  {searchingWanted ? "Searching…" : "Search wanted"}
+                </button>
+                <button className="btn btn-primary" onClick={onAddTrack}>
+                  <PlusIcon />
+                  Add track
+                </button>
+              </>
+            )}
           </>
         }
       />
@@ -236,12 +243,16 @@ export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
                   </td>
                   <td>{formatDate(track.added_at)}</td>
                   <td className="row-actions">
-                    <button className="btn btn-small" onClick={() => setSearchTrack(track)}>
-                      Search
-                    </button>
-                    <button className="btn btn-small" onClick={() => setPendingDelete(track)}>
-                      Delete
-                    </button>
+                    {canRequest && (
+                      <button className="btn btn-small" onClick={() => setSearchTrack(track)}>
+                        Search
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button className="btn btn-small" onClick={() => setPendingDelete(track)}>
+                        Delete
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

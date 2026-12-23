@@ -20,7 +20,14 @@ from app.services import settings as settings_service
 
 logger = logging.getLogger(__name__)
 
-MODELS = {mapper.class_.__tablename__: mapper.class_ for mapper in Base.registry.mappers}
+# Accounts have their own page, which protects the last admin and passwords.
+HIDDEN_TABLES = {"users", "user_sessions"}
+
+MODELS = {
+    mapper.class_.__tablename__: mapper.class_
+    for mapper in Base.registry.mappers
+    if mapper.class_.__tablename__ not in HIDDEN_TABLES
+}
 
 # Never sent to the browser and not editable here; they have their own forms.
 SECRET_COLUMNS = {"api_key", "password"}

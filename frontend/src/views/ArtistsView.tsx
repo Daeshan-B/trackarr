@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type Artist } from "../api";
+import { useCan } from "../auth";
 import { Alert, Empty, PageHeader, Panel } from "../components/ui";
 
 export default function ArtistsView() {
+  const canRequest = useCan("request");
   const [artists, setArtists] = useState<Artist[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +66,7 @@ export default function ArtistsView() {
                     <input
                       type="checkbox"
                       checked={artist.monitored}
+                      disabled={!canRequest}
                       onChange={() => toggle(artist)}
                     />
                   </td>

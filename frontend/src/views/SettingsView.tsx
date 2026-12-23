@@ -1,22 +1,32 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, type QualityOptions, type Settings } from "../api";
+import { api, type QualityOptions, type Settings, type User } from "../api";
+import { useUser } from "../auth";
 import DatabasePanel from "../components/DatabasePanel";
 import MaintenancePanel from "../components/MaintenancePanel";
 import QualityPicker from "../components/QualityPicker";
+import UsersPanel from "../components/UsersPanel";
 import { LANGUAGE_OPTIONS } from "../filters";
 import { Alert, PageHeader, Panel } from "../components/ui";
 import ClientsView from "./ClientsView";
 import IndexersView from "./IndexersView";
 
-type SettingsTab = "profile" | "library" | "indexers" | "clients" | "maintenance" | "database";
+type SettingsTab =
+  | "profile"
+  | "library"
+  | "indexers"
+  | "clients"
+  | "maintenance"
+  | "users"
+  | "database";
 
-const TABS: Array<{ key: SettingsTab; label: string }> = [
+const TABS: Array<{ key: SettingsTab; label: string; admin?: boolean }> = [
   { key: "profile", label: "Profiles" },
   { key: "library", label: "Library" },
   { key: "indexers", label: "Indexers" },
   { key: "clients", label: "Download Clients" },
   { key: "maintenance", label: "Maintenance" },
-  { key: "database", label: "Database" },
+  { key: "users", label: "Users", admin: true },
+  { key: "database", label: "Database", admin: true },
 ];
 
 const EMPTY: Settings = {
@@ -34,7 +44,12 @@ const EMPTY: Settings = {
   import_scan_interval_seconds: 60,
 };
 
-export default function SettingsView() {
+export default function SettingsView({
+  onUserChanged,
+}: {
+  onUserChanged: (user: User) => void;
+}) {
+  const user = useUser();
   const [tab, setTab] = useState<SettingsTab>("profile");
   const [form, setForm] = useState<Settings>({ ...EMPTY });
   const [qualities, setQualities] = useState<QualityOptions | null>(null);
@@ -78,7 +93,7 @@ export default function SettingsView() {
 
       <div className="settings-layout">
         <nav className="settings-nav">
-          {TABS.map((item) => (
+          {TABS.filter((item) => !item.admin || user.is_admin).map((item) => (
             <button
               key={item.key}
               type="button"
@@ -96,7 +111,8 @@ export default function SettingsView() {
           {tab === "indexers" && <IndexersView embedded />}
           {tab === "clients" && <ClientsView embedded />}
           {tab === "maintenance" && <MaintenancePanel />}
-          {tab === "database" && <DatabasePanel />}
+          {tab === "users" && user.is_admin && <UsersPanel onSelfChanged={onUserChanged} />}
+          {tab === "database" && user.is_admin && <DatabasePanel />}
 
           {(tab === "profile" || tab === "library") && (
             <form onSubmit={submit}>

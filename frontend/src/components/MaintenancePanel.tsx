@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { api, type EmptyItems } from "../api";
+import { useCan } from "../auth";
 import ConfirmDialog from "./ConfirmDialog";
 import { Alert, Panel } from "./ui";
 
@@ -30,6 +31,7 @@ function ItemList({ title, items }: { title: string; items: string[] }) {
 }
 
 export default function MaintenancePanel() {
+  const canDelete = useCan("delete");
   const [busy, setBusy] = useState<"refresh" | "empty" | null>(null);
   const [preview, setPreview] = useState<EmptyItems | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -111,7 +113,7 @@ export default function MaintenancePanel() {
             can review the list first.
           </p>
         </div>
-        <button type="button" className="btn" disabled={busy !== null} onClick={findEmpty}>
+        <button type="button" className="btn" disabled={busy !== null || !canDelete} onClick={findEmpty}>
           {busy === "empty" ? "Working…" : "Remove empty…"}
         </button>
       </div>
