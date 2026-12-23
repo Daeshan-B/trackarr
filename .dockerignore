@@ -1,0 +1,28 @@
+# Python
+**/__pycache__/
+**/*.py[cod]
+**/.venv/
+**/.pytest_cache/
+**/.ruff_cache/
+backend/data/
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# Runtime data / volumes
+config/
+downloads/
+music/
+prowlarr/
+qbittorrent/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# VCS / editor / CI
+.git/
+.gitignore
+.github/
+.DS_Store

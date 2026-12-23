@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Node / frontend
+frontend/node_modules/
+frontend/dist/
+
+# Runtime data
+data/
+config/
+downloads/
+music/
+prowlarr/
+qbittorrent/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Env / OS
+.env
+.DS_Store

@@ -1,0 +1,1 @@
+"""Trackarr backend application."""

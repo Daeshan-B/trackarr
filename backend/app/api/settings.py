@@ -1,0 +1,36 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.core.quality import PRESETS, QUALITY_GROUPS, parse_allowed
+from app.db.session import get_db
+from app.services import settings as service
+
+router = APIRouter(prefix="/settings", tags=["settings"])
+
+
+@router.get("")
+def get_settings(db: Session = Depends(get_db)) -> dict:
+    return service.list_settings(db)
+
+
+@router.get("/qualities")
+def list_qualities() -> dict:
+    """Audio qualities and preset profiles offered by the Profiles page."""
+    return {
+        "groups": [
+            {"name": name, "qualities": qualities} for name, qualities in QUALITY_GROUPS
+        ],
+        "presets": [
+            {"name": name, "qualities": qualities} for name, qualities in PRESETS.items()
+        ],
+    }
+
+
+@router.put("")
+def update_settings(payload: dict, db: Session = Depends(get_db)) -> dict:
+    if "allowed_qualities" in payload:
+        # An empty value would otherwise fall back to "any".
+        raw = str(payload["allowed_qualities"] or ",")
+        if not parse_allowed(raw):
+            raise HTTPException(status_code=422, detail="Allow at least one audio quality.")
+    return service.update_settings(db, payload)
