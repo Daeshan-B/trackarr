@@ -77,6 +77,16 @@ def test_build_target_path_custom_naming(monkeypatch: pytest.MonkeyPatch) -> Non
     assert path.name == "01-Test Song.flac"
 
 
+def test_build_target_path_uses_artist_root_folder(tmp_path: Path) -> None:
+    db = SessionLocal()
+    track = seed_track(db)
+    artist = track.artist
+    artist.root_folder = str(tmp_path / "custom")
+    db.commit()
+    path = importer.build_target_path(track, ".flac")
+    assert str(path).startswith(str(tmp_path / "custom"))
+
+
 def test_import_file_copies_tags_and_is_idempotent(tmp_path: Path) -> None:
     db = SessionLocal()
     track = seed_track(db)

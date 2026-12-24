@@ -108,6 +108,33 @@ def test_invalid_root_folder_is_refused(bad) -> None:
         assert client.get("/api/v1/settings").json() == before
 
 
+def test_create_folders_setting() -> None:
+    with TestClient(app) as client:
+        assert client.get("/api/v1/settings").json()["create_folders"] is True
+        updated = client.put("/api/v1/settings", json={"create_folders": False})
+        assert updated.status_code == 200
+        assert updated.json()["create_folders"] is False
+
+
+def test_update_artist_root_folder() -> None:
+    from app.db.models import Artist
+    from app.db.session import SessionLocal
+
+    db = SessionLocal()
+    db.add(Artist(name="Radiohead"))
+    db.commit()
+    artist_id = db.query(Artist).one().id
+
+    with TestClient(app) as client:
+        url = f"/api/v1/artists/{artist_id}"
+        assert (
+            client.put(url, json={"root_folder": "/music/radiohead"}).json()["root_folder"]
+            == "/music/radiohead"
+        )
+        assert client.put(url, json={"root_folder": "relative"}).status_code == 422
+        assert client.put(url, json={"root_folder": ""}).json()["root_folder"] is None
+
+
 def test_booleans_survive_saving() -> None:
     with TestClient(app) as client:
         for value in (True, False):

@@ -16,6 +16,7 @@ IMPORT_MODES = ("copy", "move", "hardlink")
 EDITABLE_KEYS = [
     "import_mode",
     "auto_import",
+    "create_folders",
     "auto_grab",
     "categories",
     "allowed_qualities",

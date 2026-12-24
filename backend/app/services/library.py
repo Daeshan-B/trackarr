@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.text import contains_phrase, normalize
 from app.db.models import Album, Artist, Track, utcnow
+from app.services import settings as settings_service
 from app.services.musicbrainz import (
     MusicBrainzClient,
     MusicBrainzError,
@@ -193,7 +194,15 @@ def add_track_from_recording(
             "release_title": (release or {}).get("title"),
         },
     )
+    track.artist = artist
+    track.album = album
     db.add(track)
+    db.flush()
+    settings = settings_service.get_effective_settings(db)
+    if settings.create_folders:
+        from app.services import importer
+
+        importer.ensure_folders(track, settings)
     db.commit()
     logger.info("Added track %s - %s", display_artist, track.title)
     return track, True

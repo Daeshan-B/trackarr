@@ -9,6 +9,11 @@ class ArtistOut(BaseModel):
     id: int
     mbid: str | None = None
     name: str
+    root_folder: str | None = None
+
+
+class ArtistUpdate(BaseModel):
+    root_folder: str | None = None
 
 
 class AlbumBrief(BaseModel):

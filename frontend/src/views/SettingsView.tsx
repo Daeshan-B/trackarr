@@ -215,6 +215,18 @@ export default function SettingsView({ onUserChanged }: { onUserChanged: (user: 
                           is filed under it.
                         </span>
                       </label>
+                      <label className="field-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={form.create_folders}
+                          onChange={(e) => set("create_folders", e.target.checked)}
+                        />
+                        <span className="field-label">Create folders</span>
+                      </label>
+                      <p className="field-hint field-wide">
+                        Create the artist and album folders as soon as a song is added, so your
+                        library stays organized even before it downloads.
+                      </p>
                       {root && (
                         <p className="field-hint field-wide">
                           {root.free !== null && root.total !== null
@@ -240,7 +252,10 @@ export default function SettingsView({ onUserChanged }: { onUserChanged: (user: 
                         </span>
                       </label>
                       <p className="field-hint field-wide">
-                        Preview: <code>{previewNaming(form.naming_format)}</code>
+                        Preview:{" "}
+                        <code>
+                          {form.library_dir.replace(/\/$/, "")}/{previewNaming(form.naming_format)}
+                        </code>
                       </p>
                     </div>
                   </Panel>

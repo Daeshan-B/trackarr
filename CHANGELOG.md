@@ -7,8 +7,14 @@ All notable changes to Trackarr are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- A **root folder** setting (**Settings → Media Management**): one folder for all your music,
-  with free-space display and a live naming-format preview.
+- **Media Management** (**Settings → Media Management**): a root folder for your music with
+  free-space display, a live naming-format preview, and automatic folder creation (on by
+  default).
+- **Per-artist root folders**: give an artist its own folder (**Artists → Edit**), or leave it
+  empty to use the default.
+
+### Changed
+- Build the Docker image on Alpine, cutting reported vulnerabilities from ~390 to ~20.
 
 ## [1.0.1] - 2026-12-23
 

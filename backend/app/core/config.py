@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     # Library / import behaviour.
     import_mode: str = "copy"  # copy | move | hardlink
     auto_import: bool = True
+    # Create the artist/album folders as soon as a song is added.
+    create_folders: bool = True
     naming_format: str = "{artist}/{album} ({year})/{track} - {title}{ext}"
 
     # Download profile: what to fetch from indexers.

@@ -1,5 +1,5 @@
 # ---------- frontend build ----------
-FROM --platform=$BUILDPLATFORM node:22-slim AS frontend
+FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -7,16 +7,17 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---------- runtime ----------
-FROM python:3.12-slim AS runtime
+# Alpine keeps the image small and the package count (and CVE count) low.
+FROM python:3.12-alpine AS runtime
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     TRACKARR_PORT=8686
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends gosu curl \
-    && rm -rf /var/lib/apt/lists/*
+# su-exec drops privileges for PUID/PGID. Alpine's busybox already provides
+# wget (healthcheck) and sh, so this is the only package we add.
+RUN apk add --no-cache su-exec
 
 WORKDIR /app
 
@@ -33,6 +34,6 @@ EXPOSE 8686
 VOLUME ["/config", "/downloads", "/music"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD curl -fsS "http://localhost:${TRACKARR_PORT}/api/v1/system/status" || exit 1
+    CMD wget -q -O /dev/null "http://localhost:${TRACKARR_PORT}/api/v1/system/status" || exit 1
 
 ENTRYPOINT ["/entrypoint.sh"]

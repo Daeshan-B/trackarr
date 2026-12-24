@@ -180,6 +180,9 @@ export const api = {
 
   artists: () => request<Artist[]>("/api/v1/artists"),
 
+  updateArtist: (id: number, root_folder: string | null) =>
+    request<Artist>(`/api/v1/artists/${id}`, { method: "PUT", ...jsonBody({ root_folder }) }),
+
   albums: () => request<AlbumSummary[]>("/api/v1/albums"),
 
   album: (id: number) => request<AlbumDetail>(`/api/v1/albums/${id}`),

@@ -12,6 +12,7 @@ export interface Artist {
   id: number;
   mbid: string | null;
   name: string;
+  root_folder: string | null;
 }
 
 export interface Album {
@@ -305,6 +306,7 @@ export interface Dashboard {
 export interface Settings {
   import_mode: string;
   auto_import: boolean;
+  create_folders: boolean;
   auto_grab: boolean;
   categories: string;
   allowed_qualities: string;

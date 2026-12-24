@@ -33,6 +33,8 @@ class Artist(Base):
     mbid: Mapped[str | None] = mapped_column(String(36), unique=True, nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(512), index=True)
     sort_name: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    # Where this artist's music lives; empty means the default root folder.
+    root_folder: Mapped[str | None] = mapped_column(Text, nullable=True)
     metadata_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)

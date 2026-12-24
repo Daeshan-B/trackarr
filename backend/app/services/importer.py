@@ -53,6 +53,8 @@ def build_target_path(track: Track, suffix: str, settings: Settings | None = Non
     """Where a song belongs in the library, following the naming format."""
     settings = settings or get_settings()
     base_dir = Path(settings.library_dir)
+    if track.artist and track.artist.root_folder:
+        base_dir = Path(track.artist.root_folder)
     artist = sanitize(track.artist.name) if track.artist else "Unknown Artist"
     title = sanitize(track.title) or "Unknown Title"
     extension = suffix.lower()
@@ -74,6 +76,14 @@ def build_target_path(track: Track, suffix: str, settings: Settings | None = Non
         relative = f"{artist}/Singles/{title}{extension}"
 
     return base_dir / relative
+
+
+def ensure_folders(track: Track, settings: Settings | None = None) -> None:
+    """Create the artist/album folders for a song, so the library is tidy before download."""
+    try:
+        build_target_path(track, ".flac", settings).parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        logger.warning("Could not create folders for %s: %s", track.title, exc)
 
 
 def fetch_artwork(mbid: str | None) -> bytes | None:
