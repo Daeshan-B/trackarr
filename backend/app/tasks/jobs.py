@@ -6,7 +6,7 @@ from collections.abc import Callable
 from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
-from app.services import automation, downloads, importer, prowlarr, settings, stalled
+from app.services import automation, downloads, importer, maintenance, prowlarr, settings, stalled
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +54,10 @@ def check_stalled() -> None:
 
 def check_seeding() -> None:
     _run("Seeding check", downloads.stop_seeding)
+
+
+def purge_recycle_bin() -> None:
+    _run("Recycle bin purge", maintenance.purge_recycle_bin)
 
 
 def refresh_metadata() -> None:

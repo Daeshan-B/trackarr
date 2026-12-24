@@ -247,6 +247,46 @@ def test_sync_rss_stores_matching_releases(monkeypatch: pytest.MonkeyPatch) -> N
     assert titles == ["Test Artist - Test Song [FLAC]"]
 
 
+def test_sync_rss_upgrades_imported_tracks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(automation, "TorznabClient", FakeTorznab)
+    settings = get_settings()
+    monkeypatch.setattr(settings, "auto_grab", True)
+    monkeypatch.setattr(settings, "upgrade_quality", True)
+    monkeypatch.setattr(settings, "min_seeders", 1)
+    monkeypatch.setattr(settings, "preferred_format", "any")
+
+    db = SessionLocal()
+    track = seed_track(db)
+    track.status = "imported"
+    track.file_format = "MP3"
+    track.bitrate = 128
+    db.commit()
+    _add_indexer(db)
+
+    assert automation.sync_rss(db)["grabbed"] == 1
+
+
+def test_sync_rss_ignores_imported_tracks_without_upgrades(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(automation, "TorznabClient", FakeTorznab)
+    settings = get_settings()
+    monkeypatch.setattr(settings, "auto_grab", True)
+    monkeypatch.setattr(settings, "upgrade_quality", False)
+    monkeypatch.setattr(settings, "min_seeders", 1)
+    monkeypatch.setattr(settings, "preferred_format", "any")
+
+    db = SessionLocal()
+    track = seed_track(db)
+    track.status = "imported"
+    track.file_format = "MP3"
+    track.bitrate = 128
+    db.commit()
+    _add_indexer(db)
+
+    assert automation.sync_rss(db)["grabbed"] == 0
+
+
 def test_search_wanted_auto_grabs(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(indexer_service, "TorznabClient", FakeTorznab)
     settings = get_settings()

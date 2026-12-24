@@ -308,6 +308,7 @@ export interface Settings {
   auto_import: boolean;
   create_folders: boolean;
   recycle_bin: string;
+  recycle_bin_days: number;
   auto_grab: boolean;
   upgrade_quality: boolean;
   categories: string;

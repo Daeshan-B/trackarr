@@ -35,8 +35,10 @@ def sync_rss(db: Session) -> dict:
     """Check every enabled indexer's feed for releases matching wanted tracks."""
     stats = {"items": 0, "stored": 0, "grabbed": 0, "errors": []}
     indexers_list = db.query(Indexer).filter(Indexer.enabled.is_(True)).order_by(Indexer.name).all()
-    tracks = db.query(Track).filter(Track.status == "wanted").all()
     settings = settings_service.get_effective_settings(db)
+    tracks = db.query(Track).filter(Track.status == "wanted").all()
+    if settings.upgrade_quality:
+        tracks += db.query(Track).filter(Track.status == "imported").all()
     categories = indexers.parse_categories(settings.categories)
     allowed = parse_allowed(settings.allowed_qualities)
     new_releases: dict[Track, list[Release]] = {}
@@ -70,8 +72,14 @@ def sync_rss(db: Session) -> dict:
         for track, releases in new_releases.items():
             if in_progress(track):
                 continue
+            candidates = releases
+            if track.status == "imported":
+                current = track_quality(track.file_format, track.bitrate)
+                candidates = [r for r in releases if is_better_quality(r.quality, current)]
+            if not candidates:
+                continue
             try:
-                chosen, _ = grab_best_release(db, track, releases, settings)
+                chosen, _ = grab_best_release(db, track, candidates, settings)
                 stats["grabbed"] += chosen is not None and chosen.grabbed
             except Exception as exc:
                 db.rollback()

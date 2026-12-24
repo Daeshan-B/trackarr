@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     create_folders: bool = True
     # Deleted songs are moved here instead of erased; empty deletes them for good.
     recycle_bin: str = ""
+    # Delete recycle-bin files older than this many days; 0 keeps them forever.
+    recycle_bin_days: int = 0
     naming_format: str = "{artist}/{album} ({year})/{track} - {title}{ext}"
 
     # Download profile: what to fetch from indexers.

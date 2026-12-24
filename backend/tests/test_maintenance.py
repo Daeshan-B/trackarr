@@ -1,3 +1,5 @@
+import os
+import time
 from pathlib import Path
 
 import pytest
@@ -216,6 +218,32 @@ def test_merge_moves_single_into_album(monkeypatch, tmp_path, hardlinked) -> Non
     if hardlinked:
         assert seeding.read_bytes() == b"audio"
     assert maintenance.merge_albums(db) == {"merged": 0, "errors": []}
+
+
+def test_purge_recycle_bin_removes_old_files(tmp_path) -> None:
+    db = SessionLocal()
+    recycle = tmp_path / "recycle"
+    recycle.mkdir()
+    old = recycle / "old.mp3"
+    new = recycle / "new.mp3"
+    old.write_bytes(b"old")
+    new.write_bytes(b"new")
+    old_time = time.time() - 10 * 86400
+    os.utime(old, (old_time, old_time))
+
+    db.add(Setting(key="recycle_bin", value=str(recycle)))
+    db.add(Setting(key="recycle_bin_days", value="7"))
+    db.commit()
+
+    assert maintenance.purge_recycle_bin(db) == {"purged": 1}
+    assert not old.exists()
+    assert new.exists()
+
+    # Disabled (0 days) leaves everything alone.
+    db.query(Setting).filter(Setting.key == "recycle_bin_days").update({"value": "0"})
+    db.commit()
+    assert maintenance.purge_recycle_bin(db) is None
+    assert new.exists()
 
 
 def test_move_files_follows_the_root_folder(tmp_path) -> None:

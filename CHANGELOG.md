@@ -8,7 +8,8 @@ All notable changes to Trackarr are documented here. The format follows
 
 ### Added
 - **Quality upgrades**: optionally grab a better format (e.g. MP3 → FLAC) for songs you already
-  have, and replace the old file.
+  have, and replace the old file. Works from both the scheduled search and the RSS feed.
+- **Recycle bin auto-purge**: delete recycle-bin files older than a chosen number of days.
 - **Recycle bin**: deleted songs are moved to a folder instead of being erased (optional).
 - **Collapsed release list**: the Add Track page shows the best edition, with "Show all N editions".
 - **Auto-stop seeding** after a chosen ratio.

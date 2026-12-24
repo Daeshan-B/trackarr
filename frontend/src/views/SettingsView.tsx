@@ -275,6 +275,16 @@ export default function SettingsView({ onUserChanged }: { onUserChanged: (user: 
                           delete them for good.
                         </span>
                       </label>
+                      <label className="field">
+                        <span className="field-label">Purge recycle bin after (days)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={form.recycle_bin_days}
+                          onChange={(e) => set("recycle_bin_days", Number(e.target.value))}
+                        />
+                        <span className="field-hint">0 keeps files forever.</span>
+                      </label>
                       {root && (
                         <p className="field-hint field-wide">
                           {root.free !== null && root.total !== null

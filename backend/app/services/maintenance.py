@@ -2,6 +2,7 @@
 
 import logging
 import shutil
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -93,6 +94,25 @@ def merge_albums(db: Session) -> dict:
             db.rollback()
             errors.append(f"{title}: {exc}")
     return {"merged": merged, "errors": errors}
+
+
+def purge_recycle_bin(db: Session) -> dict | None:
+    """Delete recycle-bin files older than the configured number of days."""
+    settings = settings_service.get_effective_settings(db)
+    days = settings.recycle_bin_days
+    recycle = settings.recycle_bin.strip()
+    if days <= 0 or not recycle:
+        return None
+    folder = Path(recycle)
+    if not folder.is_dir():
+        return None
+    cutoff = time.time() - days * 86400
+    purged = 0
+    for path in folder.iterdir():
+        if path.is_file() and path.stat().st_mtime < cutoff:
+            path.unlink(missing_ok=True)
+            purged += 1
+    return {"purged": purged} if purged else None
 
 
 def move_files(db: Session) -> dict:

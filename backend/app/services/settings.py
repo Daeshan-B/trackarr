@@ -18,6 +18,7 @@ EDITABLE_KEYS = [
     "auto_import",
     "create_folders",
     "recycle_bin",
+    "recycle_bin_days",
     "auto_grab",
     "upgrade_quality",
     "categories",
