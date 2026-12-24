@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from sqlalchemy.orm import Session
 
-from app.core.quality import is_wanted_release, parse_allowed
+from app.core.quality import is_better_quality, is_wanted_release, parse_allowed, track_quality
 from app.core.release_filters import detect_country, detect_language, detect_release_type
 from app.core.text import contains_phrase, normalize
 from app.db.models import Album, History, Indexer, Release, Track, utcnow
@@ -187,6 +187,8 @@ def search_wanted(db: Session, force: bool = False) -> dict:
     settings = settings_service.get_effective_settings(db)
     stats = {"searched": 0, "found": 0, "grabbed": 0, "downloading": 0, "errors": []}
     tracks = db.query(Track).filter(Track.status == "wanted").order_by(Track.added_at).all()
+    if settings.upgrade_quality:
+        tracks += db.query(Track).filter(Track.status == "imported").order_by(Track.added_at).all()
     in_progress = downloads.tracks_in_progress(db)
     now = utcnow()
 
@@ -211,12 +213,18 @@ def search_wanted(db: Session, force: bool = False) -> dict:
         stats["errors"].extend(errors)
 
         if settings.auto_grab and releases:
-            try:
-                chosen, _ = grab_best_release(db, track, releases, settings)
-                stats["grabbed"] += chosen is not None and chosen.grabbed
-            except Exception as exc:
-                db.rollback()
-                stats["errors"].append(f"{track.title}: grab failed: {exc}")
+            candidates = releases
+            if track.status == "imported":
+                # Only a genuinely better quality is worth downloading again.
+                current = track_quality(track.file_format, track.bitrate)
+                candidates = [r for r in releases if is_better_quality(r.quality, current)]
+            if candidates:
+                try:
+                    chosen, _ = grab_best_release(db, track, candidates, settings)
+                    stats["grabbed"] += chosen is not None and chosen.grabbed
+                except Exception as exc:
+                    db.rollback()
+                    stats["errors"].append(f"{track.title}: grab failed: {exc}")
 
     return stats
 

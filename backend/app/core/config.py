@@ -68,6 +68,8 @@ class Settings(BaseSettings):
 
     # Automatic grabbing.
     auto_grab: bool = False
+    # Also grab a better quality for songs already imported.
+    upgrade_quality: bool = False
     min_seeders: int = 1
     # Try another release when a download has not moved for this long; 0 never does.
     stalled_timeout_hours: int = 6

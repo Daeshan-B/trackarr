@@ -111,6 +111,22 @@ def test_import_file_copies_tags_and_is_idempotent(tmp_path: Path) -> None:
     assert importer.import_file(db, source, track) == "skipped"
 
 
+def test_import_replaces_on_upgrade(tmp_path: Path) -> None:
+    db = SessionLocal()
+    track = seed_track(db)
+    source = tmp_path / "download.wav"
+    make_wav(source)
+    assert importer.import_file(db, source, track) == "imported"
+    original = Path(track.file_path)
+    original.write_bytes(b"old")
+
+    # A normal re-import is a no-op; an upgrade replaces the file.
+    assert importer.import_file(db, source, track) == "skipped"
+    assert original.read_bytes() == b"old"
+    assert importer.import_file(db, source, track, upgrade=True) == "imported"
+    assert original.read_bytes() != b"old"
+
+
 def test_import_file_single_has_no_track_number(tmp_path: Path) -> None:
     db = SessionLocal()
     track = seed_track(db, title="Single Song", album=False)

@@ -136,21 +136,35 @@ def _mark_imported(track: Track, path: Path) -> None:
     track.imported_at = track.imported_at or utcnow()
 
 
-def import_file(db: Session, file_path: Path, track: Track, release: Release | None = None) -> str:
-    """Put a downloaded file in the library. Returns ``imported`` or ``skipped``."""
+def import_file(
+    db: Session,
+    file_path: Path,
+    track: Track,
+    release: Release | None = None,
+    upgrade: bool = False,
+) -> str:
+    """Put a downloaded file in the library. Returns ``imported`` or ``skipped``.
+
+    ``upgrade`` replaces an already-imported file with a better one.
+    """
     settings = settings_service.get_effective_settings(db)
     if release is not None:
         # Saved below, together with the track.
         release.download_status = "imported"
 
-    if track.status == "imported" and track.file_path and Path(track.file_path).exists():
+    if (
+        not upgrade
+        and track.status == "imported"
+        and track.file_path
+        and Path(track.file_path).exists()
+    ):
         db.commit()
         return "skipped"
 
     if track.album:
         library.complete_album(db, track.album)
     target = build_target_path(track, file_path.suffix.lower(), settings)
-    if target.exists() and target.stat().st_size > 0:
+    if not upgrade and target.exists() and target.stat().st_size > 0:
         _mark_imported(track, target)
         db.commit()
         return "skipped"
@@ -303,7 +317,9 @@ def _import_item(db: Session, item: DownloadItem, wanted: list[Track], stats: di
         file = match_track_file([(file, file.as_posix()) for file in files], selection)
         if file is not None:
             stats["files"] += 1
-            stats[import_file(db, file, release.track, release)] += 1
+            stats[
+                import_file(db, file, release.track, release, release.track.status == "imported")
+            ] += 1
         elif selection.file_name:
             # The exact file is known but not on disk yet; try again next scan.
             stats["unmatched"] += 1

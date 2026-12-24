@@ -214,10 +214,20 @@ export default function SettingsView({ onUserChanged }: { onUserChanged: (user: 
                       <span className="field-label">Auto grab</span>
                     </label>
 
+                    <label className="field-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={form.upgrade_quality}
+                        onChange={(e) => set("upgrade_quality", e.target.checked)}
+                      />
+                      <span className="field-label">Upgrade quality</span>
+                    </label>
+
                     <p className="field-hint field-wide">
                       Preferred format and language guide automatic grabbing. They never hide search
                       results. A stuck download is only dropped once another release is found; 0
-                      hours turns that off.
+                      hours turns that off. Upgrade quality also grabs a better format for songs you
+                      already have.
                     </p>
                   </div>
                 </Panel>

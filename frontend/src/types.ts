@@ -309,6 +309,7 @@ export interface Settings {
   create_folders: boolean;
   recycle_bin: string;
   auto_grab: boolean;
+  upgrade_quality: boolean;
   categories: string;
   allowed_qualities: string;
   min_seeders: number;

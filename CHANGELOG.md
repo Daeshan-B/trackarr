@@ -7,6 +7,8 @@ All notable changes to Trackarr are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Quality upgrades**: optionally grab a better format (e.g. MP3 → FLAC) for songs you already
+  have, and replace the old file.
 - **Recycle bin**: deleted songs are moved to a folder instead of being erased (optional).
 - **Collapsed release list**: the Add Track page shows the best edition, with "Show all N editions".
 - **Auto-stop seeding** after a chosen ratio.

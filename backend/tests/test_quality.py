@@ -74,6 +74,21 @@ def test_profile_limits_qualities() -> None:
     assert parse_allowed("FLAC, MP3-320, nonsense") == {"FLAC", "MP3-320"}
 
 
+def test_quality_rank_and_track_quality() -> None:
+    from app.core.quality import is_better_quality, quality_rank, track_quality
+
+    assert quality_rank("FLAC") < quality_rank("MP3-320") < quality_rank("MP3-128")
+    assert quality_rank(None) > quality_rank("FLAC")
+    assert track_quality("FLAC", None) == "FLAC"
+    assert track_quality("MP3", 320) == "MP3-320"
+    assert track_quality("MP3", 200) == "MP3-192"
+    assert track_quality("MP3", None) == "MP3"
+    assert track_quality("M4A", None) == "AAC"
+    assert is_better_quality("FLAC", "MP3-320")
+    assert not is_better_quality("MP3-128", "MP3-320")
+    assert not is_better_quality("FLAC", "FLAC")
+
+
 def test_search_falls_through_when_album_hits_are_excluded() -> None:
     class Client:
         def search(self, query, categories=None):

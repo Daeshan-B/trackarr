@@ -19,6 +19,7 @@ EDITABLE_KEYS = [
     "create_folders",
     "recycle_bin",
     "auto_grab",
+    "upgrade_quality",
     "categories",
     "allowed_qualities",
     "min_seeders",

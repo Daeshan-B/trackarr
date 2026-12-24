@@ -61,6 +61,44 @@ PRESETS = {
 }
 
 
+def quality_rank(quality: str | None) -> int:
+    """Lower is better; unknown qualities rank last."""
+    for index, (_, names) in enumerate(QUALITY_GROUPS):
+        if quality in names:
+            return index
+    return len(QUALITY_GROUPS)
+
+
+def track_quality(file_format: str | None, bitrate: int | None) -> str | None:
+    """The quality name of an imported file, from its format and bitrate."""
+    fmt = (file_format or "").upper()
+    if fmt in ("FLAC", "ALAC", "WAV", "APE"):
+        return fmt
+    if fmt == "WV":
+        return "WavPack"
+    if fmt == "MP3":
+        for threshold, name in (
+            (320, "MP3-320"),
+            (256, "MP3-256"),
+            (192, "MP3-192"),
+            (160, "MP3-160"),
+            (128, "MP3-128"),
+        ):
+            if (bitrate or 0) >= threshold:
+                return name
+        return "MP3"
+    if fmt in ("M4A", "AAC"):
+        return "AAC"
+    if fmt in ("OGG", "OGA", "OPUS"):
+        return "OGG Vorbis"
+    return None
+
+
+def is_better_quality(release_quality: str | None, current_quality: str | None) -> bool:
+    """Whether a release is a higher quality than what a track already has."""
+    return quality_rank(release_quality) < quality_rank(current_quality)
+
+
 def parse_allowed(raw: str | None) -> set[str]:
     """Return the allowed qualities from the comma-separated setting."""
     names = {part.strip() for part in (raw or ANY).split(",")}

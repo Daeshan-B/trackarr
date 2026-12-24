@@ -201,7 +201,7 @@ def test_import_handles_every_requested_song(qbit, tmp_path: Path, monkeypatch) 
 
     imported = []
 
-    def fake_import(db, path, track, release):
+    def fake_import(db, path, track, release, upgrade=False):
         imported.append((path.name, track.title))
         release.download_status = "imported"
         db.commit()
