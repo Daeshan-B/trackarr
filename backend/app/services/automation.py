@@ -132,7 +132,7 @@ def choose_release(releases: list[Release], settings) -> Release | None:
 
 
 def grab_best_release(
-    db: Session, track: Track, releases: list[Release], settings
+    db: Session, track: Track, releases: list[Release], settings, user_id: int | None = None
 ) -> tuple[Release | None, str]:
     """Choose the best release, grab it and send it to the download client.
 
@@ -143,14 +143,14 @@ def grab_best_release(
     if chosen is None:
         return None, "No release met the minimum seeders and preferences."
 
-    indexers.grab_release(db, track, chosen.id)
-    message = downloads.describe_send(downloads.send_release(db, chosen))
-    db.add(History(track_id=track.id, event="auto_grab", message=message))
+    indexers.grab_release(db, track, chosen.id, user_id)
+    message = downloads.describe_send(downloads.send_release(db, chosen, user_id))
+    db.add(History(track_id=track.id, event="auto_grab", message=message, user_id=user_id))
     db.commit()
     return chosen, message
 
 
-def search_and_grab(db: Session, track: Track) -> dict:
+def search_and_grab(db: Session, track: Track, user_id: int | None = None) -> dict:
     """Search one track and immediately grab the best release.
 
     This is the "add and auto-search" path: it does not consult the wanted
@@ -171,7 +171,7 @@ def search_and_grab(db: Session, track: Track) -> dict:
         return {**outcome, "message": "No releases found for this track."}
 
     try:
-        chosen, message = grab_best_release(db, track, releases, settings)
+        chosen, message = grab_best_release(db, track, releases, settings, user_id)
     except Exception as exc:
         db.rollback()
         logger.exception("Auto-grab failed for track %s", track.id)

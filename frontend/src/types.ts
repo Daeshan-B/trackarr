@@ -280,6 +280,7 @@ export interface HistoryEntry {
   event: string;
   message: string | null;
   added_at: string;
+  user: { id: number; username: string; display_name: string | null } | null;
 }
 
 export interface WantedSearchResult {

@@ -340,7 +340,7 @@ def store_release(db: Session, track: Track, indexer: Indexer, item: dict) -> Re
     return release
 
 
-def grab_release(db: Session, track: Track, release_id: int) -> Release:
+def grab_release(db: Session, track: Track, release_id: int, user_id: int | None = None) -> Release:
     """Mark a release as grabbed and record it in history."""
     release = (
         db.query(Release).filter(Release.id == release_id, Release.track_id == track.id).first()
@@ -349,7 +349,7 @@ def grab_release(db: Session, track: Track, release_id: int) -> Release:
         raise LookupError("Release not found for this track")
 
     release.grabbed = True
-    db.add(History(track_id=track.id, event="grab", message=release.title))
+    db.add(History(track_id=track.id, event="grab", message=release.title, user_id=user_id))
     db.commit()
     db.refresh(release)
     return release

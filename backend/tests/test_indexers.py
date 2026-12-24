@@ -418,6 +418,17 @@ def test_test_all_indexers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not by_name["Bad"]["ok"] and by_name["Bad"]["error"] == "down"
 
 
+def test_grab_records_the_user(env: None) -> None:
+    with TestClient(app) as client:
+        track_id = _add_track(client)
+        _add_indexer(client)
+        release_id = client.post(f"/api/v1/tracks/{track_id}/search").json()["releases"][0]["id"]
+        client.post(f"/api/v1/tracks/{track_id}/grab", json={"release_id": release_id})
+
+        history = client.get("/api/v1/history").json()
+        assert history[0]["user"]["username"] == "tester"
+
+
 def test_grab_release(env: None) -> None:
     with TestClient(app) as client:
         track_id = _add_track(client)

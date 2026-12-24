@@ -3,8 +3,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import can_delete, can_request
-from app.db.models import Track
+from app.api.deps import can_delete, can_request, current_user
+from app.db.models import Track, User
 from app.db.session import get_db
 from app.schemas.indexer import (
     AutoSearchResult,
@@ -78,13 +78,15 @@ def search_track(track_id: int, db: Session = Depends(get_db)) -> TrackSearchRes
 
 
 @router.post("/{track_id}/auto-search", response_model=AutoSearchResult, dependencies=[can_request])
-def auto_search_track(track_id: int, db: Session = Depends(get_db)) -> AutoSearchResult:
+def auto_search_track(
+    track_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> AutoSearchResult:
     """Search a track and grab the best release without further input."""
     track = library.get_track(db, track_id)
     if track is None:
         raise HTTPException(status_code=404, detail="Track not found")
 
-    outcome = automation.search_and_grab(db, track)
+    outcome = automation.search_and_grab(db, track, user.id)
     release = outcome["release"]
     return AutoSearchResult(
         found=outcome["found"],
@@ -96,16 +98,21 @@ def auto_search_track(track_id: int, db: Session = Depends(get_db)) -> AutoSearc
 
 
 @router.post("/{track_id}/grab", response_model=GrabResult, dependencies=[can_request])
-def grab_track(track_id: int, payload: GrabRequest, db: Session = Depends(get_db)) -> GrabResult:
+def grab_track(
+    track_id: int,
+    payload: GrabRequest,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> GrabResult:
     track = library.get_track(db, track_id)
     if track is None:
         raise HTTPException(status_code=404, detail="Track not found")
 
     try:
-        release = indexer_service.grab_release(db, track, payload.release_id)
+        release = indexer_service.grab_release(db, track, payload.release_id, user.id)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    message = download_service.describe_send(download_service.send_release(db, release))
+    message = download_service.describe_send(download_service.send_release(db, release, user.id))
     db.commit()
     return GrabResult(message=message, release=ReleaseOut.model_validate(release))

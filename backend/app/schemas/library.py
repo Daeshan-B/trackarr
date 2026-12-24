@@ -92,6 +92,14 @@ class TrackAddResult(BaseModel):
     created: bool
 
 
+class HistoryUserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+    display_name: str | None = None
+
+
 class HistoryOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -99,6 +107,7 @@ class HistoryOut(BaseModel):
     track_id: int | None = None
     event: str
     message: str | None = None
+    user: HistoryUserOut | None = None
     # The model stores this as ``created_at``; the API exposes ``added_at`` for
     # consistency with the rest of the activity feed.
     added_at: datetime = Field(validation_alias=AliasChoices("created_at", "added_at"))

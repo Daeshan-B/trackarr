@@ -93,7 +93,7 @@ def to_local_path(path: str, remote_path: str | None, download_dir: str) -> str:
     return path
 
 
-def send_release(db: Session, release: Release) -> str:
+def send_release(db: Session, release: Release, user_id: int | None = None) -> str:
     """Queue a grabbed release on the default download client.
 
     Returns the client's name, "no_client", or "error: " with the reason. After
@@ -138,6 +138,7 @@ def send_release(db: Session, release: Release) -> str:
             track_id=release.track_id,
             event="send",
             message=f"{release.title} -> {client.name}",
+            user_id=user_id,
         )
     )
     db.commit()
@@ -277,14 +278,18 @@ def find_download(db: Session, client_id: int, item_id: str) -> tuple[DownloadCl
     raise LookupError("This download is no longer in the client.")
 
 
-def remove_download(db: Session, client_id: int, item_id: str, delete_files: bool) -> None:
+def remove_download(
+    db: Session, client_id: int, item_id: str, delete_files: bool, user_id: int | None = None
+) -> None:
     """Remove a download from its client. The music library is not touched."""
     client, item = find_download(db, client_id, item_id)
     _with_client(client, lambda impl: impl.remove(item_id, delete_files))
     for release in linked_releases(db, item_id):
         if is_pending(release):
             release.download_status = "removed"
-    db.add(History(event="remove", message=f"{item.name} removed from {client.name}"))
+    db.add(
+        History(event="remove", message=f"{item.name} removed from {client.name}", user_id=user_id)
+    )
     db.commit()
 
 

@@ -3,8 +3,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import can_delete, can_request
-from app.db.models import Album, AlbumTorrent
+from app.api.deps import can_delete, can_request, current_user
+from app.db.models import Album, AlbumTorrent, User
 from app.db.session import get_db
 from app.schemas.library import (
     AlbumDetailOut,
@@ -51,12 +51,17 @@ def delete_album(album_id: int, db: Session = Depends(get_db)) -> None:
     response_model=SongRequestResult,
     dependencies=[can_request],
 )
-def request_songs(torrent_id: int, payload: SongRequest, db: Session = Depends(get_db)) -> dict:
+def request_songs(
+    torrent_id: int,
+    payload: SongRequest,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict:
     """Download more songs from an album torrent that was grabbed before."""
     saved = db.get(AlbumTorrent, torrent_id)
     if saved is None:
         raise HTTPException(status_code=404, detail="Saved torrent not found")
     try:
-        return album_torrents.request_songs(db, saved, payload.files)
+        return album_torrents.request_songs(db, saved, payload.files, user.id)
     except album_torrents.SongRequestError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

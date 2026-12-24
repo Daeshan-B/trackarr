@@ -23,6 +23,13 @@ PUBLIC = {
 @pytest.fixture(autouse=True)
 def _real_sign_in(_signed_in):
     app.dependency_overrides.pop(session_user)
+    # The shared fixture created a fake admin; the real flow starts from none.
+    from app.db.models import User
+    from app.db.session import SessionLocal
+
+    db = SessionLocal()
+    db.query(User).delete()
+    db.commit()
 
 
 @pytest.fixture

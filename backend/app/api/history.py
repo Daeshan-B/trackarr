@@ -1,7 +1,7 @@
 """The Activity page."""
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.db.models import History
 from app.db.session import get_db
@@ -16,7 +16,7 @@ def list_history(
     track_id: int | None = None,
     db: Session = Depends(get_db),
 ) -> list[History]:
-    query = db.query(History)
+    query = db.query(History).options(joinedload(History.user))
     if track_id:
         query = query.filter(History.track_id == track_id)
     return query.order_by(History.created_at.desc(), History.id.desc()).limit(limit).all()

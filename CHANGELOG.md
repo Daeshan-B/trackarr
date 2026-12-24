@@ -7,6 +7,8 @@ All notable changes to Trackarr are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Activity shows who did what**, with a filter by user (automatic work is "System").
+- **Test all** button for indexers, and a **Wanted** filter on the Tracks page.
 - **Quality upgrades**: optionally grab a better format (e.g. MP3 → FLAC) for songs you already
   have, and replace the old file. Works from both the scheduled search and the RSS feed.
 - **Recycle bin auto-purge**: delete recycle-bin files older than a chosen number of days.

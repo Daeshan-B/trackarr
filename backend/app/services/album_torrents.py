@@ -152,7 +152,9 @@ def describe(db: Session, album: Album) -> list[dict]:
     return result
 
 
-def request_songs(db: Session, saved: AlbumTorrent, files: list[str]) -> dict:
+def request_songs(
+    db: Session, saved: AlbumTorrent, files: list[str], user_id: int | None = None
+) -> dict:
     """Add songs from a saved torrent to the library and start downloading them."""
     from app.services import downloads
 
@@ -194,7 +196,7 @@ def request_songs(db: Session, saved: AlbumTorrent, files: list[str]) -> dict:
         db.add(release)
         db.flush()
 
-        outcome = downloads.send_release(db, release)
+        outcome = downloads.send_release(db, release, user_id)
         if outcome == "no_client" or outcome.startswith("error:"):
             db.rollback()
             detail = (
@@ -203,7 +205,14 @@ def request_songs(db: Session, saved: AlbumTorrent, files: list[str]) -> dict:
                 else outcome.removeprefix("error:").strip()
             )
             raise SongRequestError(detail)
-        db.add(History(track_id=track.id, event="grab", message=f"{track.title} ({saved.title})"))
+        db.add(
+            History(
+                track_id=track.id,
+                event="grab",
+                message=f"{track.title} ({saved.title})",
+                user_id=user_id,
+            )
+        )
         db.commit()
         requested += 1
 

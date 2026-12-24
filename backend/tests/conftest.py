@@ -53,10 +53,22 @@ def _signed_in():
     """Act as an admin; test_users.py removes this to test the real thing."""
     from app.api.deps import session_user
     from app.db.models import User
+    from app.db.session import SessionLocal
     from app.main import app
     from app.services import users
 
-    admin = User(id=0, username="tester", is_admin=True, permissions=[], must_change=False)
+    db = SessionLocal()
+    admin = User(
+        username="tester",
+        password_hash=users.hash_password("test-password"),
+        is_admin=True,
+        permissions=[],
+        must_change=False,
+    )
+    db.add(admin)
+    db.commit()
+    db.refresh(admin)
+    db.expunge(admin)
     app.dependency_overrides[session_user] = lambda: admin
     users._failures.clear()
     yield
