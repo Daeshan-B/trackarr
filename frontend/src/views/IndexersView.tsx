@@ -29,6 +29,8 @@ export default function IndexersView() {
   const [testingId, setTestingId] = useState<number | null>(null);
   const [testResult, setTestResult] = useState<Record<number, IndexerTestResult>>({});
   const [pendingDelete, setPendingDelete] = useState<Indexer | null>(null);
+  const [testingAll, setTestingAll] = useState(false);
+  const [testAllNotice, setTestAllNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -70,6 +72,21 @@ export default function IndexersView() {
       );
     } finally {
       setTestingId(null);
+    }
+  }
+
+  async function testAll() {
+    setTestingAll(true);
+    setError(null);
+    setTestAllNotice(null);
+    try {
+      const result = await api.testAllIndexers();
+      setTestAllNotice(`${result.ok} online, ${result.failed} failed.`);
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setTestingAll(false);
     }
   }
 
@@ -143,6 +160,15 @@ export default function IndexersView() {
 
       {error && <Alert kind="error">{error}</Alert>}
       {loading && <Panel>Loading…</Panel>}
+
+      {!loading && indexers.length > 0 && (
+        <div className="toolbar">
+          <button className="btn" onClick={testAll} disabled={testingAll}>
+            {testingAll ? "Testing…" : "Test all"}
+          </button>
+          {testAllNotice && <span className="page-count">{testAllNotice}</span>}
+        </div>
+      )}
 
       {!loading && indexers.length === 0 && !error && (
         <Panel>

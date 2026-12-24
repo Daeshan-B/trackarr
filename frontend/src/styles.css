@@ -1528,6 +1528,12 @@ input[type="file"]::file-selector-button:hover {
   font-size: 13px;
 }
 
+.filter-buttons {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 .alert svg {
   flex: 0 0 auto;
 }

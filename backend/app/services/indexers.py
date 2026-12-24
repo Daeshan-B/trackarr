@@ -59,6 +59,40 @@ def test_indexer_config(data: dict) -> dict:
     return test_indexer(Indexer(**data))
 
 
+def _test_one(url: str, api_key: str | None) -> str | None:
+    """Test one indexer off the request thread; returns an error or ``None``."""
+    client = TorznabClient(url, api_key)
+    try:
+        client.caps()
+        return None
+    except TorznabError as exc:
+        return str(exc)
+    finally:
+        client.close()
+
+
+def test_all_indexers(db: Session) -> dict:
+    """Test every enabled indexer concurrently and record the results."""
+    indexers = db.query(Indexer).filter(Indexer.enabled.is_(True)).order_by(Indexer.name).all()
+    results: list[dict] = []
+    if indexers:
+        with ThreadPoolExecutor(max_workers=min(8, len(indexers))) as pool:
+            futures = {
+                pool.submit(_test_one, indexer.url, indexer.api_key): indexer
+                for indexer in indexers
+            }
+            for future in as_completed(futures):
+                indexer = futures[future]
+                error = future.result()
+                record_indexer_result(indexer, error)
+                results.append(
+                    {"id": indexer.id, "name": indexer.name, "ok": error is None, "error": error}
+                )
+    db.commit()
+    ok = sum(1 for result in results if result["ok"])
+    return {"results": results, "ok": ok, "failed": len(results) - ok}
+
+
 def record_indexer_result(indexer: Indexer, error: str | None) -> None:
     """Record an indexer's last reachability result.
 

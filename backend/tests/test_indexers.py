@@ -383,6 +383,41 @@ def test_search_prefers_album_release(env: None, monkeypatch: pytest.MonkeyPatch
         assert [release["title"] for release in releases] == ["Test Artist - Test Album [FLAC]"]
 
 
+def test_test_all_indexers(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.db.models import Indexer
+    from app.db.session import SessionLocal
+
+    class FakeClient:
+        def __init__(self, url, api_key=None):
+            self.url = url
+
+        def caps(self):
+            if "bad" in self.url:
+                raise TorznabError("down")
+            return {"server": "ok"}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(indexer_service, "TorznabClient", FakeClient)
+    db = SessionLocal()
+    db.add_all(
+        [
+            Indexer(name="Good", url="http://good", enabled=True),
+            Indexer(name="Bad", url="http://bad", enabled=True),
+            Indexer(name="Off", url="http://off", enabled=False),
+        ]
+    )
+    db.commit()
+
+    result = indexer_service.test_all_indexers(db)
+    assert (result["ok"], result["failed"]) == (1, 1)
+    assert {r["name"] for r in result["results"]} == {"Good", "Bad"}
+    by_name = {r["name"]: r for r in result["results"]}
+    assert by_name["Good"]["ok"] and by_name["Good"]["error"] is None
+    assert not by_name["Bad"]["ok"] and by_name["Bad"]["error"] == "down"
+
+
 def test_grab_release(env: None) -> None:
     with TestClient(app) as client:
         track_id = _add_track(client)

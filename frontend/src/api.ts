@@ -224,6 +224,13 @@ export const api = {
 
   deleteIndexer: (id: number) => request<void>(`/api/v1/indexers/${id}`, { method: "DELETE" }),
 
+  testAllIndexers: () =>
+    request<{
+      results: { id: number; name: string; ok: boolean; error: string | null }[];
+      ok: number;
+      failed: number;
+    }>("/api/v1/indexers/test-all", { method: "POST" }),
+
   testIndexer: (id: number) =>
     request<IndexerTestResult>(`/api/v1/indexers/${id}/test`, { method: "POST" }),
 

@@ -19,6 +19,15 @@ import {
   type TrackSortKey,
 } from "../trackSort";
 
+type StatusFilter = "all" | "wanted" | "imported" | "skipped";
+
+const FILTERS: Array<{ key: StatusFilter; label: string }> = [
+  { key: "all", label: "All" },
+  { key: "wanted", label: "Wanted" },
+  { key: "imported", label: "Imported" },
+  { key: "skipped", label: "Skipped" },
+];
+
 const COLUMNS: Array<{ key: TrackSortKey; label: string }> = [
   { key: "title", label: "Title" },
   { key: "artist", label: "Artist" },
@@ -38,6 +47,7 @@ export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
   const [searchingWanted, setSearchingWanted] = useState(false);
   const [searchTrack, setSearchTrack] = useState<Track | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Track | null>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -55,7 +65,12 @@ export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
     load();
   }, [load]);
 
-  const sorted = useMemo(() => sortTracks(tracks, sort), [tracks, sort]);
+  const filtered = useMemo(
+    () => (statusFilter === "all" ? tracks : tracks.filter((t) => t.status === statusFilter)),
+    [tracks, statusFilter],
+  );
+
+  const sorted = useMemo(() => sortTracks(filtered, sort), [filtered, sort]);
 
   function changeSort(next: TrackSort) {
     setSort(next);
@@ -108,7 +123,11 @@ export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
         title="Tracks"
         actions={
           <>
-            <span className="page-count">{tracks.length} tracks</span>
+            <span className="page-count">
+              {statusFilter === "all"
+                ? `${tracks.length} tracks`
+                : `${filtered.length} ${statusFilter}`}
+            </span>
             {canRequest && (
               <>
                 <button className="btn" onClick={autoSearch} disabled={searchingWanted}>
@@ -140,6 +159,18 @@ export default function TracksView({ onAddTrack }: { onAddTrack: () => void }) {
 
       {!loading && tracks.length > 0 && (
         <div className="toolbar">
+          <div className="filter-buttons">
+            {FILTERS.map((filter) => (
+              <button
+                key={filter.key}
+                type="button"
+                className={`btn btn-small ${statusFilter === filter.key ? "btn-primary" : ""}`}
+                onClick={() => setStatusFilter(filter.key)}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
           <label className="sort-select">
             Sort by
             <select

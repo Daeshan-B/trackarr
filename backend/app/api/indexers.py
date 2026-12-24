@@ -53,6 +53,12 @@ def test_indexer_config(payload: IndexerCreate) -> IndexerTestResult:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
+@router.post("/test-all")
+def test_all_indexers(db: Session = Depends(get_db)) -> dict:
+    """Test every enabled indexer and record the results."""
+    return service.test_all_indexers(db)
+
+
 @router.post("/{indexer_id}/test", response_model=IndexerTestResult)
 def test_indexer(indexer_id: int, db: Session = Depends(get_db)) -> IndexerTestResult:
     indexer = service.get_indexer(db, indexer_id)
