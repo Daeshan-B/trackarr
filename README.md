@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="frontend/public/logo.png" alt="Trackarr logo" width="140" />
+  <img src="https://raw.githubusercontent.com/Daeshan-B/trackarr/main/frontend/public/logo.png" alt="Trackarr logo" width="140" />
 </p>
 
 <h1 align="center">Trackarr</h1>
@@ -11,14 +11,15 @@
   <a href="https://github.com/Daeshan-B/trackarr/actions"><img src="https://img.shields.io/github/actions/workflow/status/Daeshan-B/trackarr/docker.yml?branch=main&label=build" alt="Build status"></a>
   <a href="https://github.com/Daeshan-B/trackarr/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Daeshan-B/trackarr?color=7c3aed" alt="License"></a>
   <a href="#install"><img src="https://img.shields.io/badge/linux-amd64%20%7C%20arm64-7c3aed" alt="Linux amd64 and arm64"></a>
-  <a href="https://hub.docker.com/r/dabuseck/trackarr"><img src="https://img.shields.io/badge/docker-dabuseck%2Ftrackarr-7c3aed" alt="Docker image"></a>
+  <a href="https://hub.docker.com/r/dabuseck/trackarr"><img src="https://img.shields.io/docker/pulls/dabuseck/trackarr?color=7c3aed" alt="Docker pulls"></a>
+  <a href="https://hub.docker.com/r/dabuseck/trackarr"><img src="https://img.shields.io/docker/stars/dabuseck/trackarr?color=7c3aed" alt="Docker stars"></a>
 </p>
 
 Pick a song and Trackarr finds it, downloads it, tags it and files it neatly in your
 music folder. If you like Sonarr, Radarr or Lidarr, you'll feel at home: Trackarr is
 the same idea, built around single tracks.
 
-![Your albums in Trackarr](docs/screenshots/albums.jpg)
+![Your albums in Trackarr](https://raw.githubusercontent.com/Daeshan-B/trackarr/main/docs/screenshots/albums.jpg)
 
 ## What it does
 
@@ -34,11 +35,11 @@ the same idea, built around single tracks.
 
 | Add a track | Get more from an album |
 |---|---|
-| ![Searching for a song](docs/screenshots/add-track.jpg) | ![Requesting songs from an album](docs/screenshots/album.jpg) |
+| ![Searching for a song](https://raw.githubusercontent.com/Daeshan-B/trackarr/main/docs/screenshots/add-track.jpg) | ![Requesting songs from an album](https://raw.githubusercontent.com/Daeshan-B/trackarr/main/docs/screenshots/album.jpg) |
 | **Your tracks** | **Downloads and seeding** |
-| ![Track list](docs/screenshots/tracks.jpg) | ![Download progress and seeding](docs/screenshots/downloads.jpg) |
+| ![Track list](https://raw.githubusercontent.com/Daeshan-B/trackarr/main/docs/screenshots/tracks.jpg) | ![Download progress and seeding](https://raw.githubusercontent.com/Daeshan-B/trackarr/main/docs/screenshots/downloads.jpg) |
 | **Users and permissions** | **Sign in** |
-| ![Adding a user](docs/screenshots/users.jpg) | ![Sign-in page](docs/screenshots/login.jpg) |
+| ![Adding a user](https://raw.githubusercontent.com/Daeshan-B/trackarr/main/docs/screenshots/users.jpg) | ![Sign-in page](https://raw.githubusercontent.com/Daeshan-B/trackarr/main/docs/screenshots/login.jpg) |
 
 ## What you need
 
