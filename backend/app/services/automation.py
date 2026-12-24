@@ -6,12 +6,12 @@ from datetime import timedelta
 from sqlalchemy.orm import Session
 
 from app.core.quality import is_wanted_release, parse_allowed
-from app.core.release_filters import detect_language, detect_release_type
+from app.core.release_filters import detect_country, detect_language, detect_release_type
 from app.core.text import contains_phrase, normalize
 from app.db.models import Album, History, Indexer, Release, Track, utcnow
 from app.services import downloads, indexers
 from app.services import settings as settings_service
-from app.services.musicbrainz import MusicBrainzError
+from app.services.musicbrainz import MusicBrainzError, parse_countries
 from app.services.torznab import TorznabClient, TorznabError
 
 logger = logging.getLogger(__name__)
@@ -100,6 +100,12 @@ def choose_release(releases: list[Release], settings) -> Release | None:
     language = (settings.preferred_language or "any").lower()
     if language not in ("", "any"):
         matches = [r for r in candidates if detect_language(r.title or "") == language]
+        if matches:
+            candidates = matches
+
+    countries = parse_countries(settings.preferred_countries)
+    if countries:
+        matches = [r for r in candidates if detect_country(r.title or "") in countries]
         if matches:
             candidates = matches
 

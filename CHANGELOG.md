@@ -7,8 +7,8 @@ All notable changes to Trackarr are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- **Preferred countries** for search results (default `US,CA`), with an "all countries"
-  override on the Add Track page for songs only released elsewhere.
+- **Preferred countries** (default `US,CA`) for search results and automatic grabbing, with
+  an "all countries" override on the Add Track page for songs only released elsewhere.
 - **Media Management** (**Settings → Media Management**): a root folder for your music with
   free-space display, a live naming-format preview, and automatic folder creation (on by
   default).

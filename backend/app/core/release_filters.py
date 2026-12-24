@@ -52,6 +52,54 @@ def detect_release_type(title: str) -> str:
     return "unknown"
 
 
+# Country names (case-insensitive) and bare codes (uppercase only, so ordinary
+# words like "us", "it" and "in" don't count as countries).
+_COUNTRY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ("US", re.compile(r"\b(?:USA|United States|America(?:n)?)\b", re.I)),
+    ("CA", re.compile(r"\b(?:Canada|Canadian)\b", re.I)),
+    ("GB", re.compile(r"\b(?:United Kingdom|British|England)\b", re.I)),
+    ("JP", re.compile(r"\b(?:Japan(?:ese)?)\b", re.I)),
+    ("DE", re.compile(r"\b(?:Germany|German)\b", re.I)),
+    ("FR", re.compile(r"\b(?:France|French)\b", re.I)),
+    ("ES", re.compile(r"\b(?:Spain|Spanish)\b", re.I)),
+    ("IT", re.compile(r"\b(?:Italy|Italian)\b", re.I)),
+    ("AU", re.compile(r"\b(?:Australia(?:n)?)\b", re.I)),
+    ("NZ", re.compile(r"\b(?:New Zealand)\b", re.I)),
+    ("MX", re.compile(r"\b(?:Mexico|Mexican)\b", re.I)),
+    ("BR", re.compile(r"\b(?:Brazil(?:ian)?)\b", re.I)),
+    ("RU", re.compile(r"\b(?:Russia(?:n)?)\b", re.I)),
+    ("KR", re.compile(r"\b(?:Korea(?:n)?)\b", re.I)),
+    ("CN", re.compile(r"\b(?:China|Chinese)\b", re.I)),
+    ("US", re.compile(r"\bUS\b")),
+    ("CA", re.compile(r"\bCA\b")),
+    ("GB", re.compile(r"\b(?:UK|GB)\b")),
+    ("JP", re.compile(r"\bJP\b")),
+    ("DE", re.compile(r"\bDE\b")),
+    ("FR", re.compile(r"\bFR\b")),
+    ("ES", re.compile(r"\bES\b")),
+    ("AU", re.compile(r"\bAU\b")),
+    ("NZ", re.compile(r"\bNZ\b")),
+    ("MX", re.compile(r"\bMX\b")),
+    ("BR", re.compile(r"\bBR\b")),
+    ("RU", re.compile(r"\bRU\b")),
+    ("KR", re.compile(r"\bKR\b")),
+    ("CN", re.compile(r"\bCN\b")),
+]
+
+
+def detect_country(title: str) -> str | None:
+    """Best-effort country code from a release title, or ``None``.
+
+    Torrent titles rarely name a country, so this only matches when one is
+    spelled out ("US Edition", "UK Import", "Japan Pressing").
+    """
+    value = title or ""
+    for code, pattern in _COUNTRY_PATTERNS:
+        if pattern.search(value):
+            return code
+    return None
+
+
 def detect_language(title: str) -> str:
     """Best-effort ISO-ish language code for a release title.
 

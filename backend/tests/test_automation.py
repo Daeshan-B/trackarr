@@ -114,6 +114,53 @@ def test_choose_release_prefers_seeders_and_format(monkeypatch: pytest.MonkeyPat
     assert automation.choose_release([mp3, flac], settings) is None
 
 
+def test_detect_country() -> None:
+    from app.core.release_filters import detect_country
+
+    assert detect_country("Radiohead - Creep (US Edition) [FLAC]") == "US"
+    assert detect_country("Radiohead - Creep (Japan Pressing) [FLAC]") == "JP"
+    assert detect_country("Radiohead - Creep (Canada) [FLAC]") == "CA"
+    assert detect_country("Radiohead - Creep [FLAC]") is None
+    # Lowercase "us" is the pronoun, not a country.
+    assert detect_country("Radiohead - Creep (us) [FLAC]") is None
+
+
+def test_choose_release_prefers_country(monkeypatch: pytest.MonkeyPatch) -> None:
+    db = SessionLocal()
+    track = seed_track(db)
+    indexer = _add_indexer(db)
+
+    def release(title, info_hash):
+        return indexer_service.store_release(
+            db,
+            track,
+            indexer,
+            {
+                "title": title,
+                "guid": info_hash,
+                "info_hash": info_hash,
+                "size": 100,
+                "seeders": 10,
+                "leechers": 0,
+                "quality": "FLAC",
+            },
+        )
+
+    us = release("Test Artist - Test Song (US Edition) [FLAC]", "us")
+    jp = release("Test Artist - Test Song (Japan Pressing) [FLAC]", "jp")
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "min_seeders", 1)
+    monkeypatch.setattr(settings, "preferred_format", "any")
+    monkeypatch.setattr(settings, "preferred_countries", "US,CA")
+
+    assert automation.choose_release([us, jp], settings).info_hash == "us"
+
+    # No country matches, so it falls back to the best by seeders.
+    monkeypatch.setattr(settings, "preferred_countries", "DE")
+    assert automation.choose_release([us, jp], settings).info_hash == "us"
+
+
 def test_choose_release_prefers_language_and_singles(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
