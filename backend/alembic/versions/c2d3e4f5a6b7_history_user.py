@@ -22,10 +22,8 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     op.add_column('history', sa.Column('user_id', sa.Integer(), nullable=True))
     op.create_index(op.f('ix_history_user_id'), 'history', ['user_id'], unique=False)
-    op.create_foreign_key('fk_history_user_id_users', 'history', 'users', ['user_id'], ['id'])
 
 
 def downgrade() -> None:
-    op.drop_constraint('fk_history_user_id_users', 'history', type_='foreignkey')
     op.drop_index(op.f('ix_history_user_id'), table_name='history')
     op.drop_column('history', 'user_id')

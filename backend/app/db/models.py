@@ -234,13 +234,12 @@ class History(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     track_id: Mapped[int | None] = mapped_column(ForeignKey("tracks.id"), nullable=True, index=True)
     # Who did it; empty for the scheduler and other automatic work.
-    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     event: Mapped[str] = mapped_column(String(32))
     message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     track: Mapped[Optional["Track"]] = relationship(back_populates="history")
-    user: Mapped[Optional["User"]] = relationship()
 
 
 class ProwlarrConfig(Base):
