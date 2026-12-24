@@ -307,11 +307,13 @@ export interface Settings {
   import_mode: string;
   auto_import: boolean;
   create_folders: boolean;
+  recycle_bin: string;
   auto_grab: boolean;
   categories: string;
   allowed_qualities: string;
   min_seeders: number;
   stalled_timeout_hours: number;
+  seed_ratio: number;
   preferred_format: string;
   preferred_language: string;
   preferred_countries: string;

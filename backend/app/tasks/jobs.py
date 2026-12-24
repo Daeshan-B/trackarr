@@ -52,6 +52,10 @@ def check_stalled() -> None:
     _run("Stalled downloads", stalled.check_stalled)
 
 
+def check_seeding() -> None:
+    _run("Seeding check", downloads.stop_seeding)
+
+
 def refresh_metadata() -> None:
     _run("Metadata refresh", automation.refresh_metadata)
 

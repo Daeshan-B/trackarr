@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     auto_import: bool = True
     # Create the artist/album folders as soon as a song is added.
     create_folders: bool = True
+    # Deleted songs are moved here instead of erased; empty deletes them for good.
+    recycle_bin: str = ""
     naming_format: str = "{artist}/{album} ({year})/{track} - {title}{ext}"
 
     # Download profile: what to fetch from indexers.
@@ -69,6 +71,8 @@ class Settings(BaseSettings):
     min_seeders: int = 1
     # Try another release when a download has not moved for this long; 0 never does.
     stalled_timeout_hours: int = 6
+    # Stop a finished download from seeding once it has shared this ratio; 0 never does.
+    seed_ratio: float = 0
     preferred_format: str = "FLAC"  # FLAC | MP3 | any
 
     def __init__(self, **data: Any) -> None:

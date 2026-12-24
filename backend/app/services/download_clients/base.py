@@ -136,6 +136,10 @@ class DownloadClientBase(ABC):
     def remove(self, item_id: str, delete_files: bool) -> None:
         """Remove a download, optionally with the files it saved."""
 
+    def stop(self, item_id: str) -> None:
+        """Stop a finished download from seeding. Clients that don't seed do nothing."""
+        return None
+
     def torrent_details(self, item_id: str) -> TorrentDetails | None:
         """Describe a torrent, or ``None`` when the client has no such thing."""
         return None

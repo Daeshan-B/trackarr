@@ -60,6 +60,7 @@ def start_scheduler() -> None:
     _add_job(jobs.scan_imports, "import_scan", triggers["import_scan"])
     _add_job(jobs.select_tracks, "select_tracks", IntervalTrigger(seconds=10))
     _add_job(jobs.check_stalled, "check_stalled", IntervalTrigger(minutes=stalled.CHECK_MINUTES))
+    _add_job(jobs.check_seeding, "check_seeding", IntervalTrigger(minutes=30))
     _add_job(jobs.refresh_metadata, "refresh_metadata", IntervalTrigger(hours=24))
     _add_job(
         jobs.prowlarr_sync,

@@ -288,6 +288,26 @@ def remove_download(db: Session, client_id: int, item_id: str, delete_files: boo
     db.commit()
 
 
+def stop_seeding(db: Session) -> dict | None:
+    """Stop finished downloads that have shared enough, per the seed ratio."""
+    ratio = settings_service.get_effective_settings(db).seed_ratio
+    if ratio <= 0:
+        return None
+    stopped = 0
+    for item in list_downloads(db)["items"]:
+        if not item["seeding"] or (item["ratio"] or 0) < ratio:
+            continue
+        client = next((c for c in get_enabled_clients(db) if c.id == item["client_id"]), None)
+        if client is None:
+            continue
+        try:
+            _with_client(client, lambda impl, i=item["id"]: impl.stop(i))
+            stopped += 1
+        except DownloadClientError as exc:
+            logger.warning("Could not stop %s: %s", item["name"], exc)
+    return {"stopped": stopped} if stopped else None
+
+
 def list_downloads(db: Session) -> dict:
     """Return live progress for every client, linked to the tracks grabbed."""
     clients = get_enabled_clients(db)

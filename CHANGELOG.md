@@ -7,6 +7,10 @@ All notable changes to Trackarr are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Recycle bin**: deleted songs are moved to a folder instead of being erased (optional).
+- **Collapsed release list**: the Add Track page shows the best edition, with "Show all N editions".
+- **Auto-stop seeding** after a chosen ratio.
+- **Move files** to follow a changed root folder (Settings → Maintenance).
 - **Preferred countries** (default `US,CA`) for search results and automatic grabbing, with
   an "all countries" override on the Add Track page for songs only released elsewhere.
 - **Media Management** (**Settings → Media Management**): a root folder for your music with

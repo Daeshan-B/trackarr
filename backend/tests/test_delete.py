@@ -101,6 +101,18 @@ def test_shared_and_missing_files(ids, music) -> None:
         assert client.delete(f"/api/v1/tracks/{ids['two']}").status_code == 204
 
 
+def test_delete_moves_to_recycle_bin(ids, music, tmp_path) -> None:
+    recycle = tmp_path / "recycle"
+    with TestClient(app) as client:
+        client.put("/api/v1/settings", json={"recycle_bin": str(recycle)})
+        assert client.delete(f"/api/v1/tracks/{ids['one']}").status_code == 204
+    assert not (music / "A/B/one.mp3").exists()
+    moved = list(recycle.iterdir())
+    assert len(moved) == 1
+    assert moved[0].name.endswith("one.mp3")
+    assert moved[0].read_bytes() == b"audio"
+
+
 def test_leftover_download_is_not_guessed(tmp_path) -> None:
     file = tmp_path / "Other Song.mp3"
     file.write_bytes(b"audio")

@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 import app.services.downloads as downloads
 import app.services.library as library
-from app.db.models import Album, AlbumTorrent, Artist, Indexer, Release, Track
+from app.db.models import Album, AlbumTorrent, Artist, Indexer, Release, Setting, Track
 from app.db.session import SessionLocal
 from app.main import app
 from app.services import automation, importer, maintenance
@@ -216,6 +216,39 @@ def test_merge_moves_single_into_album(monkeypatch, tmp_path, hardlinked) -> Non
     if hardlinked:
         assert seeding.read_bytes() == b"audio"
     assert maintenance.merge_albums(db) == {"merged": 0, "errors": []}
+
+
+def test_move_files_follows_the_root_folder(tmp_path) -> None:
+    db = SessionLocal()
+    music = Path(settings_service.get_effective_settings(db).library_dir)
+    artist = Artist(name="A")
+    db.add(artist)
+    db.flush()
+    album = Album(artist_id=artist.id, title="B", year=2020)
+    db.add(album)
+    db.flush()
+    path = music / "A/B (2020)/01 - Song.mp3"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"audio")
+    db.add(
+        Track(
+            artist_id=artist.id,
+            album_id=album.id,
+            title="Song",
+            track_number=1,
+            status="imported",
+            file_path=str(path),
+        )
+    )
+    db.commit()
+
+    new_root = tmp_path / "new-music"
+    db.add(Setting(key="library_dir", value=str(new_root)))
+    db.commit()
+
+    assert maintenance.move_files(db) == {"moved": 1, "errors": []}
+    assert not path.exists()
+    assert (new_root / "A/B (2020)/01 - Song.mp3").read_bytes() == b"audio"
 
 
 def test_merge_without_a_file() -> None:

@@ -30,14 +30,14 @@ function ItemList({ title, items }: { title: string; items: string[] }) {
 /** Clean-up tools on the Settings page. */
 export default function MaintenancePanel() {
   const canDelete = useCan("delete");
-  const [busy, setBusy] = useState<"refresh" | "empty" | null>(null);
+  const [busy, setBusy] = useState<"refresh" | "empty" | "move" | null>(null);
   const [preview, setPreview] = useState<EmptyItems | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const closePreview = useCallback(() => setPreview(null), []);
 
-  async function run(action: "refresh" | "empty", task: () => Promise<void>) {
+  async function run(action: "refresh" | "empty" | "move", task: () => Promise<void>) {
     setBusy(action);
     setNotice(null);
     setError(null);
@@ -49,6 +49,15 @@ export default function MaintenancePanel() {
       setBusy(null);
     }
   }
+
+  const moveFiles = () =>
+    run("move", async () => {
+      const result = await api.moveFiles();
+      setNotice(`Moved ${plural(result.moved, "song")}.`);
+      if (result.errors.length > 0) {
+        setError(`${plural(result.errors.length, "problem")}: ${result.errors.join("; ")}`);
+      }
+    });
 
   const refresh = () =>
     run("refresh", async () => {
@@ -99,6 +108,19 @@ export default function MaintenancePanel() {
         </div>
         <button type="button" className="btn" disabled={busy !== null} onClick={refresh}>
           {busy === "refresh" ? "Cleaning…" : "Clean metadata"}
+        </button>
+      </div>
+
+      <div className="maintenance-row">
+        <div>
+          <strong>Move files</strong>
+          <p className="muted">
+            Move imported songs to where their current root folder says they belong. Run this after
+            changing the root folder.
+          </p>
+        </div>
+        <button type="button" className="btn" disabled={busy !== null} onClick={moveFiles}>
+          {busy === "move" ? "Moving…" : "Move files"}
         </button>
       </div>
 

@@ -1,6 +1,8 @@
 """Library clean-up: tidy metadata and remove entries that never downloaded."""
 
 import logging
+import shutil
+from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy.orm import Session
@@ -17,8 +19,10 @@ class DeleteError(Exception):
 
 
 def _delete_files(db: Session, tracks: list[Track]) -> None:
-    base = Path(settings_service.get_effective_settings(db).library_dir)
+    settings = settings_service.get_effective_settings(db)
+    base = Path(settings.library_dir)
     root = base.resolve()
+    recycle = Path(settings.recycle_bin) if settings.recycle_bin.strip() else None
     ids = [track.id for track in tracks]
     files: list[Path] = []
     for track in tracks:
@@ -35,7 +39,13 @@ def _delete_files(db: Session, tracks: list[Track]) -> None:
 
     for path in files:
         try:
-            path.unlink(missing_ok=True)
+            if recycle is not None:
+                # Keep the file, stamped with the time, so it can be recovered.
+                recycle.mkdir(parents=True, exist_ok=True)
+                target = recycle / f"{datetime.now():%Y%m%d-%H%M%S}-{path.name}"
+                shutil.move(str(path), str(target))
+            else:
+                path.unlink(missing_ok=True)
         except OSError as exc:
             raise DeleteError(f"Could not delete {path}: {exc.strerror or exc}") from exc
         try:
@@ -83,6 +93,28 @@ def merge_albums(db: Session) -> dict:
             db.rollback()
             errors.append(f"{title}: {exc}")
     return {"merged": merged, "errors": errors}
+
+
+def move_files(db: Session) -> dict:
+    """Move imported files to where their current root folder says they belong.
+
+    Run this after changing the root folder (or an artist's) so existing songs
+    follow. Files already in the right place are left alone.
+    """
+    settings = settings_service.get_effective_settings(db)
+    moved = 0
+    errors: list[str] = []
+    for track in db.query(Track).filter(Track.file_path.isnot(None)).order_by(Track.id).all():
+        before = track.file_path
+        try:
+            importer.relocate_file(track, settings)
+            if track.file_path != before:
+                moved += 1
+            db.commit()
+        except OSError as exc:
+            db.rollback()
+            errors.append(f"{track.title}: {exc}")
+    return {"moved": moved, "errors": errors}
 
 
 def clean_metadata(db: Session) -> dict:

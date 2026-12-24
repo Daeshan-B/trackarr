@@ -69,6 +69,11 @@ def action_rss_sync(db: Session = Depends(get_db)) -> dict:
     return automation.sync_rss(db)
 
 
+@router.post("/system/actions/move-files", dependencies=[can_change_settings])
+def action_move_files(db: Session = Depends(get_db)) -> dict:
+    return maintenance.move_files(db)
+
+
 @router.post("/system/actions/refresh-metadata", dependencies=[can_change_settings])
 def action_refresh_metadata(db: Session = Depends(get_db)) -> dict:
     return maintenance.clean_metadata(db)

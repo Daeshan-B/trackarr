@@ -325,6 +325,16 @@ class QbittorrentClient(DownloadClientBase):
                 f"qBittorrent could not start the torrent (HTTP {response.status_code})"
             )
 
+    def stop(self, item_id: str) -> None:
+        response = self._post("/api/v2/torrents/stop", data={"hashes": item_id})
+        if response.status_code == 404:
+            # Named "pause" before qBittorrent 5.
+            response = self._post("/api/v2/torrents/pause", data={"hashes": item_id})
+        if response.status_code not in (200, 204):
+            raise DownloadClientError(
+                f"qBittorrent could not stop the torrent (HTTP {response.status_code})"
+            )
+
     def remove(self, item_id: str, delete_files: bool) -> None:
         response = self._post(
             "/api/v2/torrents/delete",

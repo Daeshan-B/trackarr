@@ -17,11 +17,13 @@ EDITABLE_KEYS = [
     "import_mode",
     "auto_import",
     "create_folders",
+    "recycle_bin",
     "auto_grab",
     "categories",
     "allowed_qualities",
     "min_seeders",
     "stalled_timeout_hours",
+    "seed_ratio",
     "preferred_format",
     "preferred_language",
     "preferred_countries",
@@ -74,6 +76,9 @@ def check_settings(settings: Settings) -> None:
         raise ValueError("The root folder must be an absolute path, like /music.")
     if root == settings.download_dir:
         raise ValueError("The root folder cannot be the same as the download folder.")
+    recycle = str(settings.recycle_bin).strip()
+    if recycle and not Path(recycle).is_absolute():
+        raise ValueError("The recycle bin must be an absolute path.")
     for key in EDITABLE_KEYS:
         value = getattr(settings, key)
         if isinstance(value, int) and value < 0:

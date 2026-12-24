@@ -20,6 +20,7 @@ class Client:
         self.items = {}
         self.removed = []
         self.added = []
+        self.stopped = []
 
     def queue_items(self, category=None):
         assert category == "trackarr"
@@ -39,6 +40,9 @@ class Client:
     def remove(self, item_id, delete_files):
         self.removed.append((item_id, delete_files))
         del self.items[item_id]
+
+    def stop(self, item_id):
+        self.stopped.append(item_id)
 
 
 @pytest.fixture
@@ -244,6 +248,22 @@ def test_auto_import_can_be_turned_off(monkeypatch, enabled) -> None:
     monkeypatch.setattr(get_settings(), "auto_import", enabled)
     jobs.scan_imports()
     assert len(calls) == enabled
+
+
+def test_stop_seeding_stops_shared_enough(client, monkeypatch) -> None:
+    monkeypatch.setattr(get_settings(), "seed_ratio", 2.0)
+    _track(download_id="old", status="imported")
+    client.items["old"] = QueueItem(
+        id="old", name="old", status="completed", seeding=True, ratio=3.0
+    )
+    assert downloads.stop_seeding(SessionLocal()) == {"stopped": 1}
+    assert client.stopped == ["old"]
+
+    # Below the ratio, or not seeding, it is left alone.
+    client.stopped.clear()
+    client.items["old"].ratio = 1.0
+    assert downloads.stop_seeding(SessionLocal()) is None
+    assert client.stopped == []
 
 
 def test_failed_send_can_be_grabbed_again(client, found, monkeypatch) -> None:

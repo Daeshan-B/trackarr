@@ -116,6 +116,11 @@ export const api = {
       { method: "POST" },
     ),
   rssSync: () => request<RssSyncResult>("/api/v1/system/actions/rss-sync", { method: "POST" }),
+  moveFiles: () =>
+    request<{ moved: number; errors: string[] }>("/api/v1/system/actions/move-files", {
+      method: "POST",
+    }),
+
   refreshMetadata: () =>
     request<MetadataResult>("/api/v1/system/actions/refresh-metadata", { method: "POST" }),
   previewEmpty: () => request<EmptyItems>("/api/v1/system/actions/remove-empty"),

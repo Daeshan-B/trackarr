@@ -116,6 +116,15 @@ def test_invalid_root_folder_is_refused(bad) -> None:
         assert client.get("/api/v1/settings").json() == before
 
 
+def test_recycle_bin_setting() -> None:
+    with TestClient(app) as client:
+        assert client.get("/api/v1/settings").json()["recycle_bin"] == ""
+        updated = client.put("/api/v1/settings", json={"recycle_bin": "/config/recycle-bin"})
+        assert updated.status_code == 200
+        assert updated.json()["recycle_bin"] == "/config/recycle-bin"
+        assert client.put("/api/v1/settings", json={"recycle_bin": "relative"}).status_code == 422
+
+
 def test_create_folders_setting() -> None:
     with TestClient(app) as client:
         assert client.get("/api/v1/settings").json()["create_folders"] is True

@@ -61,6 +61,7 @@ export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => v
   const [addingKey, setAddingKey] = useState<string | null>(null);
   const [autoSearch, setAutoSearch] = useState(true);
   const [allCountries, setAllCountries] = useState(false);
+  const [showAll, setShowAll] = useState<Set<string>>(new Set());
   const [pendingSearch, setPendingSearch] = useState(false);
 
   useEffect(() => {
@@ -96,6 +97,15 @@ export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => v
     const next = !allCountries;
     setAllCountries(next);
     if (results.length > 0) runSearch(next);
+  }
+
+  function toggleShowAll(id: string) {
+    setShowAll((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   async function toggle(recording: RecordingSearchItem) {
@@ -220,6 +230,8 @@ export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => v
           {results.map((recording) => {
             const detail = details[recording.id];
             const releases = detail?.releases ?? recording.releases ?? [];
+            const collapsed = !showAll.has(recording.id) && releases.length > 1;
+            const visibleReleases = collapsed ? releases.slice(0, 1) : releases;
             const coverMbid = releases[0]?.id ?? null;
             return (
               <Panel key={recording.id} className="result" flush>
@@ -249,7 +261,7 @@ export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => v
                     {detail && releases.length === 0 && (
                       <p className="muted">No releases found for this recording.</p>
                     )}
-                    {releases.map((release) => (
+                    {visibleReleases.map((release) => (
                       <ReleaseRow
                         key={release.id}
                         release={release}
@@ -258,6 +270,15 @@ export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => v
                         onAdd={() => add(recording.id, release.id)}
                       />
                     ))}
+                    {releases.length > 1 && (
+                      <button
+                        type="button"
+                        className="btn btn-small show-all-releases"
+                        onClick={() => toggleShowAll(recording.id)}
+                      >
+                        {collapsed ? `Show all ${releases.length} editions` : "Show fewer"}
+                      </button>
+                    )}
                     <div className="release-card">
                       <span className="cover-placeholder" style={{ width: 56, height: 56 }}>
                         <MusicIcon width={22} height={22} />

@@ -193,6 +193,18 @@ export default function SettingsView({ onUserChanged }: { onUserChanged: (user: 
                       />
                     </label>
 
+                    <label className="field">
+                      <span className="field-label">Stop seeding after ratio</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.1}
+                        value={form.seed_ratio}
+                        onChange={(e) => set("seed_ratio", Number(e.target.value))}
+                      />
+                      <span className="field-hint">0 keeps seeding forever.</span>
+                    </label>
+
                     <label className="field-checkbox">
                       <input
                         type="checkbox"
@@ -240,6 +252,19 @@ export default function SettingsView({ onUserChanged }: { onUserChanged: (user: 
                         Create the artist and album folders as soon as a song is added, so your
                         library stays organized even before it downloads.
                       </p>
+                      <label className="field field-wide">
+                        <span className="field-label">Recycle bin (optional)</span>
+                        <input
+                          type="text"
+                          value={form.recycle_bin}
+                          onChange={(e) => set("recycle_bin", e.target.value)}
+                          placeholder="/config/recycle-bin"
+                        />
+                        <span className="field-hint">
+                          Deleted songs are moved here instead of being erased. Leave empty to
+                          delete them for good.
+                        </span>
+                      </label>
                       {root && (
                         <p className="field-hint field-wide">
                           {root.free !== null && root.total !== null
