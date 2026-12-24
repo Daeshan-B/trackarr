@@ -161,6 +161,19 @@ export default function SettingsView({ onUserChanged }: { onUserChanged: (user: 
                     </label>
 
                     <label className="field">
+                      <span className="field-label">Preferred countries</span>
+                      <input
+                        type="text"
+                        value={form.preferred_countries}
+                        onChange={(e) => set("preferred_countries", e.target.value)}
+                      />
+                      <span className="field-hint">
+                        Comma-separated country codes, e.g. US,CA,GB. Releases from other countries
+                        are hidden in search results.
+                      </span>
+                    </label>
+
+                    <label className="field">
                       <span className="field-label">Minimum seeders</span>
                       <input
                         type="number"

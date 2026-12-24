@@ -61,6 +61,8 @@ class Settings(BaseSettings):
 
     # Preferred language for release filtering (ISO code, e.g. en, ja, ko).
     preferred_language: str = "en"
+    # Comma-separated ISO country codes; releases from other countries are hidden.
+    preferred_countries: str = "US,CA"
 
     # Automatic grabbing.
     auto_grab: bool = False

@@ -314,6 +314,7 @@ export interface Settings {
   stalled_timeout_hours: number;
   preferred_format: string;
   preferred_language: string;
+  preferred_countries: string;
   naming_format: string;
   library_dir: string;
   rss_sync_interval_minutes: number;

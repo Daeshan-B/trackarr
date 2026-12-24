@@ -194,12 +194,15 @@ export const api = {
       ...jsonBody({ files }),
     }),
 
-  searchRecordings: (artist: string, title: string) =>
+  searchRecordings: (artist: string, title: string, allCountries = false) =>
     request<RecordingSearchItem[]>(
-      `/api/v1/musicbrainz/recordings?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`,
+      `/api/v1/musicbrainz/recordings?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}${allCountries ? "&countries=all" : ""}`,
     ),
 
-  recording: (mbid: string) => request<RecordingDetail>(`/api/v1/musicbrainz/recordings/${mbid}`),
+  recording: (mbid: string, allCountries = false) =>
+    request<RecordingDetail>(
+      `/api/v1/musicbrainz/recordings/${mbid}${allCountries ? "?countries=all" : ""}`,
+    ),
 
   release: (mbid: string) => request<ReleaseDetail>(`/api/v1/musicbrainz/releases/${mbid}`),
 

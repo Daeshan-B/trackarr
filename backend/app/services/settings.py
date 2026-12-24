@@ -24,6 +24,7 @@ EDITABLE_KEYS = [
     "stalled_timeout_hours",
     "preferred_format",
     "preferred_language",
+    "preferred_countries",
     "naming_format",
     "library_dir",
     "rss_sync_interval_minutes",

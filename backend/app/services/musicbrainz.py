@@ -239,11 +239,25 @@ def _media_formats(release: dict[str, Any]) -> str | None:
     return ", ".join(formats) if formats else None
 
 
-def release_options(recording: dict[str, Any]) -> list[dict[str, Any]]:
+def parse_countries(raw: str | None) -> set[str] | None:
+    """Country codes to keep, or ``None`` to keep every release."""
+    if raw is None:
+        return None
+    raw = raw.strip()
+    if not raw or raw.lower() == "all":
+        return None
+    return {code.strip().upper() for code in raw.split(",") if code.strip()}
+
+
+def release_options(
+    recording: dict[str, Any], countries: set[str] | None = None
+) -> list[dict[str, Any]]:
     """Summarize the releases a recording appears on.
 
     Official releases come first, and the artist's own album or single before
     compilations and mixes, so the default choice is where the song belongs.
+    ``countries`` hides releases from other countries; releases without a
+    country (digital/global) are kept.
     """
     recording_id = recording.get("id")
     options: list[dict[str, Any]] = []
@@ -256,6 +270,10 @@ def release_options(recording: dict[str, Any]) -> list[dict[str, Any]]:
         ),
     )
     for release in releases:
+        if countries is not None:
+            country = (release.get("country") or "").upper()
+            if country and country not in countries:
+                continue
         release_group = release.get("release-group") or {}
         position, disc = track_position(release, recording_id)
         options.append(
@@ -326,7 +344,9 @@ def release_detail(release: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def search_result_item(recording: dict[str, Any], query: str = "") -> dict[str, Any]:
+def search_result_item(
+    recording: dict[str, Any], query: str = "", countries: set[str] | None = None
+) -> dict[str, Any]:
     """Normalize a recording search hit for the API."""
     display, _ = artist_credit(recording)
     return {
@@ -339,5 +359,5 @@ def search_result_item(recording: dict[str, Any], query: str = "") -> dict[str, 
         "score": recording.get("score"),
         "version": version_label(recording, query),
         "first_release_date": recording.get("first-release-date"),
-        "releases": release_options(recording),
+        "releases": release_options(recording, countries),
     }

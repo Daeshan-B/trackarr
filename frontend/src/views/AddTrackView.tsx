@@ -60,6 +60,7 @@ export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => v
   const [details, setDetails] = useState<Record<string, RecordingDetail>>({});
   const [addingKey, setAddingKey] = useState<string | null>(null);
   const [autoSearch, setAutoSearch] = useState(true);
+  const [allCountries, setAllCountries] = useState(false);
   const [pendingSearch, setPendingSearch] = useState(false);
 
   useEffect(() => {
@@ -69,8 +70,7 @@ export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => v
     }
   }, [notice, pendingSearch]);
 
-  async function search(event: FormEvent) {
-    event.preventDefault();
+  async function runSearch(countries = allCountries) {
     if (!title.trim()) return;
     setSearching(true);
     setError(null);
@@ -79,12 +79,23 @@ export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => v
     setDetails({});
     setOpenId(null);
     try {
-      setResults(await api.searchRecordings(artist.trim(), title.trim()));
+      setResults(await api.searchRecordings(artist.trim(), title.trim(), countries));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setSearching(false);
     }
+  }
+
+  function search(event: FormEvent) {
+    event.preventDefault();
+    runSearch();
+  }
+
+  function toggleCountries() {
+    const next = !allCountries;
+    setAllCountries(next);
+    if (results.length > 0) runSearch(next);
   }
 
   async function toggle(recording: RecordingSearchItem) {
@@ -98,7 +109,7 @@ export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => v
     // search hit did not include them (saves a MusicBrainz request per expand).
     if (recording.releases && recording.releases.length > 0) return;
     try {
-      const detail = await api.recording(recording.id);
+      const detail = await api.recording(recording.id, allCountries);
       setDetails((prev) => ({ ...prev, [recording.id]: detail }));
     } catch (err) {
       setError(errorMessage(err));
@@ -184,9 +195,13 @@ export default function AddTrackView({ onViewLibrary }: { onViewLibrary: () => v
           />
           <span className="field-label">Auto search &amp; grab the best release after adding</span>
         </label>
+        <label className="field-checkbox auto-search-toggle">
+          <input type="checkbox" checked={allCountries} onChange={toggleCountries} />
+          <span className="field-label">Show releases from all countries</span>
+        </label>
         <p className="field-hint">
-          Uses your preferred language, singles, format and seeder settings to choose automatically.
-          Turn this off to add without searching.
+          By default only your preferred countries are shown. Turn this on for songs that were only
+          released elsewhere.
         </p>
       </Panel>
 

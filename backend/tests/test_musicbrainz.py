@@ -28,6 +28,48 @@ def _recording() -> dict:
     }
 
 
+def test_parse_countries() -> None:
+    assert mb.parse_countries("US,CA") == {"US", "CA"}
+    assert mb.parse_countries(" us , ca ") == {"US", "CA"}
+    assert mb.parse_countries("all") is None
+    assert mb.parse_countries("") is None
+    assert mb.parse_countries(None) is None
+
+
+def test_release_options_filters_by_country() -> None:
+    recording = {
+        "id": "recording-1",
+        "releases": [
+            {
+                "id": "us",
+                "title": "US",
+                "date": "1993-01-01",
+                "status": "Official",
+                "country": "US",
+                "release-group": {"primary-type": "Album"},
+            },
+            {
+                "id": "mx",
+                "title": "MX",
+                "date": "1993-01-01",
+                "status": "Official",
+                "country": "MX",
+                "release-group": {"primary-type": "Album"},
+            },
+            {
+                "id": "digital",
+                "title": "Digital",
+                "date": "2000-01-01",
+                "status": "Official",
+                "country": None,
+                "release-group": {"primary-type": "Album"},
+            },
+        ],
+    }
+    assert [o["id"] for o in mb.release_options(recording, {"US", "CA"})] == ["us", "digital"]
+    assert [o["id"] for o in mb.release_options(recording)] == ["us", "mx", "digital"]
+
+
 def test_artist_credit_joins_all_artists() -> None:
     display, credits = mb.artist_credit(_recording())
     assert display == "Artist One, Artist Two"

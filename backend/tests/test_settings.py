@@ -33,6 +33,14 @@ def test_history_empty() -> None:
         assert client.get("/api/v1/history").json() == []
 
 
+def test_preferred_countries_setting() -> None:
+    with TestClient(app) as client:
+        assert client.get("/api/v1/settings").json()["preferred_countries"] == "US,CA"
+        updated = client.put("/api/v1/settings", json={"preferred_countries": "GB"})
+        assert updated.status_code == 200
+        assert updated.json()["preferred_countries"] == "GB"
+
+
 def test_preferred_language_setting() -> None:
     with TestClient(app) as client:
         assert client.get("/api/v1/settings").json()["preferred_language"] == "en"
