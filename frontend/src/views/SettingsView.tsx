@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, type QualityOptions, type Settings, type User } from "../api";
+import { api, type QualityOptions, type RootFolder, type Settings, type User } from "../api";
+import { formatSize } from "../format";
 import { errorMessage } from "../messages";
 import { useUser } from "../auth";
 import DatabasePanel from "../components/DatabasePanel";
@@ -12,17 +13,32 @@ import ClientsView from "./ClientsView";
 import IndexersView from "./IndexersView";
 
 type SettingsTab =
-  "profile" | "library" | "indexers" | "clients" | "maintenance" | "users" | "database";
+  "profile" | "media" | "indexers" | "clients" | "maintenance" | "users" | "database";
 
 const TABS: Array<{ key: SettingsTab; label: string; admin?: boolean }> = [
   { key: "profile", label: "Profiles" },
-  { key: "library", label: "Library" },
+  { key: "media", label: "Media Management" },
   { key: "indexers", label: "Indexers" },
   { key: "clients", label: "Download Clients" },
   { key: "maintenance", label: "Maintenance" },
   { key: "users", label: "Users", admin: true },
   { key: "database", label: "Database", admin: true },
 ];
+
+function previewNaming(format: string): string {
+  const sample: Record<string, string> = {
+    artist: "Radiohead",
+    album: "OK Computer",
+    year: "1997",
+    track: "06",
+    title: "Karma Police",
+    ext: ".flac",
+  };
+  return Object.entries(sample).reduce(
+    (text, [key, value]) => text.replaceAll(`{${key}}`, value),
+    format,
+  );
+}
 
 export default function SettingsView({ onUserChanged }: { onUserChanged: (user: User) => void }) {
   const user = useUser();
@@ -31,6 +47,7 @@ export default function SettingsView({ onUserChanged }: { onUserChanged: (user: 
   const [qualities, setQualities] = useState<QualityOptions | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [root, setRoot] = useState<RootFolder | null>(null);
 
   useEffect(() => {
     Promise.all([api.settings(), api.qualities()])
@@ -39,6 +56,10 @@ export default function SettingsView({ onUserChanged }: { onUserChanged: (user: 
         setQualities(options);
       })
       .catch((err) => setError(errorMessage(err)));
+    api
+      .rootFolder()
+      .then(setRoot)
+      .catch(() => undefined);
   }, []);
 
   async function submit(event: FormEvent) {
@@ -48,6 +69,7 @@ export default function SettingsView({ onUserChanged }: { onUserChanged: (user: 
     setNotice(null);
     try {
       setForm(await api.updateSettings(form));
+      setRoot(await api.rootFolder().catch(() => null));
       setNotice("Settings saved.");
     } catch (err) {
       setError(errorMessage(err));
@@ -83,10 +105,10 @@ export default function SettingsView({ onUserChanged }: { onUserChanged: (user: 
           {tab === "users" && user.is_admin && <UsersPanel onSelfChanged={onUserChanged} />}
           {tab === "database" && user.is_admin && <DatabasePanel />}
 
-          {(tab === "profile" || tab === "library") && !form && (
+          {(tab === "profile" || tab === "media") && !form && (
             <Panel>{error ? `Could not load your settings: ${error}` : "Loading…"}</Panel>
           )}
-          {(tab === "profile" || tab === "library") && form && (
+          {(tab === "profile" || tab === "media") && form && (
             <form onSubmit={submit}>
               {tab === "profile" && qualities && (
                 <QualityPicker
@@ -176,82 +198,117 @@ export default function SettingsView({ onUserChanged }: { onUserChanged: (user: 
                 </Panel>
               )}
 
-              {tab === "library" && (
-                <Panel title="Library">
-                  <div className="form-grid">
-                    <label className="field">
-                      <span className="field-label">Import mode</span>
-                      <select
-                        value={form.import_mode}
-                        onChange={(e) => set("import_mode", e.target.value)}
-                      >
-                        <option value="copy">Copy</option>
-                        <option value="move">Move</option>
-                        <option value="hardlink">Hard link</option>
-                      </select>
-                      <span className="field-hint">
-                        A hard link takes no extra space, but the song keeps its original tags so it
-                        can still be seeded.
-                      </span>
-                    </label>
+              {tab === "media" && (
+                <>
+                  <Panel title="Root folder">
+                    <div className="form-grid">
+                      <label className="field field-wide">
+                        <span className="field-label">Music folder</span>
+                        <input
+                          type="text"
+                          value={form.library_dir}
+                          onChange={(e) => set("library_dir", e.target.value)}
+                          placeholder="/music"
+                        />
+                        <span className="field-hint">
+                          Where Trackarr stores your music. One folder for everything — every song
+                          is filed under it.
+                        </span>
+                      </label>
+                      {root && (
+                        <p className="field-hint field-wide">
+                          {root.free !== null && root.total !== null
+                            ? `${formatSize(root.free)} free of ${formatSize(root.total)}`
+                            : "Free space is not available for this folder."}
+                        </p>
+                      )}
+                    </div>
+                  </Panel>
 
-                    <label className="field-checkbox">
-                      <input
-                        type="checkbox"
-                        checked={form.auto_import}
-                        onChange={(e) => set("auto_import", e.target.checked)}
-                      />
-                      <span className="field-label">Auto import</span>
-                    </label>
+                  <Panel title="Naming">
+                    <div className="form-grid">
+                      <label className="field field-wide">
+                        <span className="field-label">Naming format</span>
+                        <input
+                          type="text"
+                          value={form.naming_format}
+                          onChange={(e) => set("naming_format", e.target.value)}
+                        />
+                        <span className="field-hint">
+                          Placeholders: {"{artist}"} {"{album}"} {"{year}"} {"{track}"} {"{title}"}{" "}
+                          {"{ext}"}
+                        </span>
+                      </label>
+                      <p className="field-hint field-wide">
+                        Preview: <code>{previewNaming(form.naming_format)}</code>
+                      </p>
+                    </div>
+                  </Panel>
 
-                    <label className="field field-wide">
-                      <span className="field-label">Naming format</span>
-                      <input
-                        type="text"
-                        value={form.naming_format}
-                        onChange={(e) => set("naming_format", e.target.value)}
-                      />
-                      <span className="field-hint">
-                        Placeholders: {"{artist}"} {"{album}"} {"{year}"} {"{track}"} {"{title}"}{" "}
-                        {"{ext}"}
-                      </span>
-                    </label>
+                  <Panel title="Import">
+                    <div className="form-grid">
+                      <label className="field">
+                        <span className="field-label">Import mode</span>
+                        <select
+                          value={form.import_mode}
+                          onChange={(e) => set("import_mode", e.target.value)}
+                        >
+                          <option value="copy">Copy</option>
+                          <option value="move">Move</option>
+                          <option value="hardlink">Hard link</option>
+                        </select>
+                        <span className="field-hint">
+                          A hard link takes no extra space, but the song keeps its original tags so
+                          it can still be seeded.
+                        </span>
+                      </label>
+                      <label className="field-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={form.auto_import}
+                          onChange={(e) => set("auto_import", e.target.checked)}
+                        />
+                        <span className="field-label">Auto import</span>
+                      </label>
+                    </div>
+                  </Panel>
 
-                    <label className="field">
-                      <span className="field-label">RSS sync (minutes)</span>
-                      <input
-                        type="number"
-                        min={1}
-                        value={form.rss_sync_interval_minutes}
-                        onChange={(e) => set("rss_sync_interval_minutes", Number(e.target.value))}
-                      />
-                    </label>
-
-                    <label className="field">
-                      <span className="field-label">Wanted search (hours)</span>
-                      <input
-                        type="number"
-                        min={1}
-                        value={form.wanted_search_interval_hours}
-                        onChange={(e) =>
-                          set("wanted_search_interval_hours", Number(e.target.value))
-                        }
-                      />
-                    </label>
-
-                    <label className="field">
-                      <span className="field-label">Import scan (seconds)</span>
-                      <input
-                        type="number"
-                        min={10}
-                        value={form.import_scan_interval_seconds}
-                        onChange={(e) =>
-                          set("import_scan_interval_seconds", Number(e.target.value))
-                        }
-                      />
-                    </label>
-                  </div>
-                </Panel>
+                  <Panel title="Scheduling">
+                    <div className="form-grid">
+                      <label className="field">
+                        <span className="field-label">RSS sync (minutes)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          value={form.rss_sync_interval_minutes}
+                          onChange={(e) => set("rss_sync_interval_minutes", Number(e.target.value))}
+                        />
+                      </label>
+                      <label className="field">
+                        <span className="field-label">Wanted search (hours)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          value={form.wanted_search_interval_hours}
+                          onChange={(e) =>
+                            set("wanted_search_interval_hours", Number(e.target.value))
+                          }
+                        />
+                      </label>
+                      <label className="field">
+                        <span className="field-label">Import scan (seconds)</span>
+                        <input
+                          type="number"
+                          min={10}
+                          value={form.import_scan_interval_seconds}
+                          onChange={(e) =>
+                            set("import_scan_interval_seconds", Number(e.target.value))
+                          }
+                        />
+                      </label>
+                    </div>
+                  </Panel>
+                </>
               )}
 
               <div className="form-actions">

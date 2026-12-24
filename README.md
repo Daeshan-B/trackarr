@@ -98,7 +98,10 @@ Trackarr creates three folders:
    API key. Your indexers appear on their own.
 2. **Add your download client.** Go to **Settings → Download Clients**, fill in the
    details and test the connection.
-3. **Choose your quality.** Go to **Settings → Profiles** and pick the formats you want.
+3. **Choose your root folder.** Go to **Settings → Media Management** and set where your
+   music lives (defaults to `/music`). You can also change the naming format and see a live
+   preview of how songs will be filed.
+4. **Choose your quality.** Go to **Settings → Profiles** and pick the formats you want.
    Turn on **Auto grab** if you want scheduled searches to download songs for you.
 
 **Two tips that save a lot of trouble**

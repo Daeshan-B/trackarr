@@ -1,5 +1,6 @@
 """Editable settings stored in the database, layered over the env defaults."""
 
+from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
@@ -23,6 +24,7 @@ EDITABLE_KEYS = [
     "preferred_format",
     "preferred_language",
     "naming_format",
+    "library_dir",
     "rss_sync_interval_minutes",
     "wanted_search_interval_hours",
     "import_scan_interval_seconds",
@@ -52,13 +54,24 @@ def get_effective_settings(db: Session) -> Settings:
 
 def list_settings(db: Session) -> dict:
     settings = get_effective_settings(db)
-    return {key: getattr(settings, key) for key in EDITABLE_KEYS}
+    result = {}
+    for key in EDITABLE_KEYS:
+        value = getattr(settings, key)
+        result[key] = str(value) if isinstance(value, Path) else value
+    return result
 
 
 def check_settings(settings: Settings) -> None:
     """Raise ``ValueError`` for values that would break searches or imports."""
     if settings.import_mode not in IMPORT_MODES:
         raise ValueError(f"Import mode must be one of: {', '.join(IMPORT_MODES)}.")
+    root = settings.library_dir
+    if not str(root).strip():
+        raise ValueError("Choose a root folder for your music.")
+    if not root.is_absolute():
+        raise ValueError("The root folder must be an absolute path, like /music.")
+    if root == settings.download_dir:
+        raise ValueError("The root folder cannot be the same as the download folder.")
     for key in EDITABLE_KEYS:
         value = getattr(settings, key)
         if isinstance(value, int) and value < 0:

@@ -81,6 +81,33 @@ def test_invalid_settings_are_refused(change) -> None:
         assert client.get("/api/v1/settings").json() == before
 
 
+def test_root_folder_setting() -> None:
+    with TestClient(app) as client:
+        body = client.get("/api/v1/settings").json()
+        assert isinstance(body["library_dir"], str) and body["library_dir"]
+        updated = client.put("/api/v1/settings", json={"library_dir": "/tmp/music"})
+        assert updated.status_code == 200
+        assert updated.json()["library_dir"] == "/tmp/music"
+        assert client.get("/api/v1/settings").json()["library_dir"] == "/tmp/music"
+
+
+def test_root_folder_endpoint() -> None:
+    with TestClient(app) as client:
+        response = client.get("/api/v1/settings/root-folder")
+        assert response.status_code == 200
+        body = response.json()
+        assert "path" in body and "free" in body and "total" in body
+
+
+@pytest.mark.parametrize("bad", ["", "relative/path"])
+def test_invalid_root_folder_is_refused(bad) -> None:
+    with TestClient(app) as client:
+        before = client.get("/api/v1/settings").json()
+        response = client.put("/api/v1/settings", json={"library_dir": bad})
+        assert response.status_code == 422
+        assert client.get("/api/v1/settings").json() == before
+
+
 def test_booleans_survive_saving() -> None:
     with TestClient(app) as client:
         for value in (True, False):

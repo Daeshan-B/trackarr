@@ -313,9 +313,16 @@ export interface Settings {
   preferred_format: string;
   preferred_language: string;
   naming_format: string;
+  library_dir: string;
   rss_sync_interval_minutes: number;
   wanted_search_interval_hours: number;
   import_scan_interval_seconds: number;
+}
+
+export interface RootFolder {
+  path: string;
+  free: number | null;
+  total: number | null;
 }
 
 export interface QualityGroup {

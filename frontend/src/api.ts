@@ -26,6 +26,7 @@ import type {
   WantedSearchResult,
   Dashboard,
   Settings,
+  RootFolder,
   QualityOptions,
   EmptyItems,
   DatabaseValue,
@@ -243,6 +244,8 @@ export const api = {
     ),
 
   settings: () => request<Settings>("/api/v1/settings"),
+
+  rootFolder: () => request<RootFolder>("/api/v1/settings/root-folder"),
 
   qualities: () => request<QualityOptions>("/api/v1/settings/qualities"),
 
