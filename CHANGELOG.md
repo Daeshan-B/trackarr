@@ -6,6 +6,8 @@ All notable changes to Trackarr are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
 ### Added
 - **Activity shows who did what**, with a filter by user (automatic work is "System").
 - **Test all** button for indexers, and a **Wanted** filter on the Tracks page.
